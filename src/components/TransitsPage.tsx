@@ -55,7 +55,9 @@ export function TransitsPage() {
       <div className="wheelbox">{natal.data && sky.data ? <Wheel id="transit" chart={natal.data} segments={segs} title={c.name} sky={sky.data} skyOrb={t.orb} selected={selected} onSelect={select} /> : <p className="empty">Working out the sky.</p>}</div>
       <div className="side">
         <h2 className="heading">{day(at, true)}</h2><p className="caption">{new Date(jdToMs(at)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}. Dates and times are in {zone.replace(/_/g, " ")}. Transiting planets are in the outer ring.</p>
-        <div className="steps noprint">{([["− Month", () => go(addMonths(at, -1))], ["− Day", () => go(at - 1)], ["Today", () => go(msToJd(Date.now()))], ["+ Day", () => go(at + 1)], ["+ Month", () => go(addMonths(at, 1))]] as const).map(([n, f]) => <button key={n} className="btn" onClick={f}>{n}</button>)}</div>
+        <div className="stepper noprint">
+          {([["−", "Back", -1], ["+", "Forward", 1]] as const).map(([sign, word, n]) => ([["Year", "a year", () => addMonths(at, 12 * n)], ["Month", "a month", () => addMonths(at, n)], ["Day", "a day", () => at + n], ["Hour", "an hour", () => at + n / 24]] as const).map(([unit, text, to]) => <button key={sign + unit} className="btn" aria-label={`${word} ${text}`} onClick={() => go(to())}>{sign} {unit}</button>))}
+          <button className="btn now" onClick={() => go(msToJd(Date.now()))}>Now</button></div>
         {sky.data && <table className="table"><thead><tr><th>Transiting</th><th className="n">Position</th><th>Sign</th></tr></thead><tbody>{sky.data.map((p) => { const q = place(p.lon, segs); return <tr key={p.id}><td><span className="named"><PointMark id={p.id} />{POINT[p.id]}{p.retro && p.id !== "node" && <Glyph id="retrograde" size={14} label="Retrograde" className="retro" />}</span></td><td className="n"><b>{q.deg}°</b> {String(q.min).padStart(2, "0")}′</td><td><span className="named"><Glyph id={q.sign} size={20} />{cap(q.sign)}</span></td></tr>; })}</tbody></table>}
       </div>
     </div>

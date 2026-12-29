@@ -46,3 +46,7 @@ export const iso = (jd: number) => { const d = new Date(jdToMs(jd) + 1); return 
 export const fromIso = (s: string) => { const [y, m, d] = s.split("-").map(Number); return msToJd(new Date(y, m - 1, d).getTime()); };
 export const addMonths = (jd: number, n: number) => { const d = new Date(jdToMs(jd)); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return msToJd(d.getTime()); };
 
+/** A date for reading, and a date with its clock time. */
+export const day = (jd: number, long = false) => new Intl.DateTimeFormat("en-GB", long ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" }).format(jdToMs(jd));
+export const moment = (jd: number) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(jdToMs(jd));
+export const addDay = (jd: number) => { const d = new Date(jdToMs(jd) + 1); return msToJd(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime()); };

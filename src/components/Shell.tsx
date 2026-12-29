@@ -5,13 +5,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { LibraryProvider, useLibrary } from "@/lib/library";
 import { KeepOffline } from "@/lib/offline";
 import { AskProvider, useAsk } from "@/lib/ask";
-import { useAssistant } from "@/lib/assistant";
+import { SelectionProvider } from "@/lib/selection";
 import { AskPanel } from "./AskPanel";
+import { Tray, useCanAsk } from "./Tray";
 import { ChartForm } from "./ChartForm";
 
 const TABS = [["/", "Chart"], ["/transits", "Transits"], ["/returns", "Returns"], ["/people", "Two people"], ["/calendar", "Calendar"], ["/sky", "Sky"], ["/map", "Map"], ["/library", "Library"], ["/settings", "Settings"]] as const;
 function Bar() {
-  const path = usePathname(), ask = useAsk(), assistant = useAssistant(), canAsk = !!assistant?.status && (assistant.status.admin || assistant.status.ready && assistant.status.on || assistant.status.status === "on"), { account, problem, clearProblem } = useLibrary(), [adding, setAdding] = useState(false), [dark, setDark] = useState(false);
+  const path = usePathname(), ask = useAsk(), canAsk = useCanAsk(), { account, problem, clearProblem } = useLibrary(), [adding, setAdding] = useState(false), [dark, setDark] = useState(false);
   useEffect(() => setDark(document.documentElement.dataset.theme === "dark"), []);
   const flip = () => { const t = dark ? "light" : "dark"; document.documentElement.dataset.theme = t; try { localStorage.setItem("astro.theme", t); } catch {} setDark(!dark); };
   // A presentation, or a client’s page, shows the chart and nothing else.
@@ -31,7 +32,8 @@ function Bar() {
       </div>
     </header>
     {problem && <div className="notice error noprint" role="alert"><span>{problem}</span><button className="btn quiet" onClick={clearProblem}>Dismiss</button></div>}
+    <Tray canAsk={canAsk} />
     {adding && <ChartForm onClose={() => setAdding(false)} />}
   </>;
 }
-export function Shell({ children }: { children: ReactNode }) { return <LibraryProvider><AskProvider><KeepOffline /><Bar /><main>{children}</main><AskPanel /></AskProvider></LibraryProvider>; }
+export function Shell({ children }: { children: ReactNode }) { return <LibraryProvider><SelectionProvider><AskProvider><KeepOffline /><Bar /><main>{children}</main><AskPanel /></AskProvider></SelectionProvider></LibraryProvider>; }

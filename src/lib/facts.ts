@@ -41,12 +41,15 @@ export function transitQuery(chart: Chart, i: ChartInput, transits: TransitSetti
 }
 const LAYER = { transit: "", progressed: "progressed-", arc: "arc-" };
 export const barCode = (b: TransitResult["bars"][number]) => `${LAYER[b.layer]}${b.body}-${b.type}-${b.target}@${iso(b.exact[0] ?? b.closest.jd)}`;
+export const barText = (b: TransitResult["bars"][number]) => `in orb ${b.openStart ? "since before" : "from"} ${iso(b.enter)} ${b.openEnd ? "until after" : "to"} ${iso(b.leave)}, ${b.exact.length ? `exact on ${b.exact.map(iso).join(", ")}` : `closest ${iso(b.closest.jd)} at ${degMin(b.closest.orb)}, never exact in this range`}`;
+export const ingressCode = (g: TransitResult["ingresses"][number]) => `${LAYER[g.layer]}${g.body}-enters-${g.kind === "house" ? "house-" : ""}${g.to}@${iso(g.jd)}`;
+export const stationCode = (s: Omit<TransitResult["stations"][number], "lon">) => `${LAYER[s.layer]}${s.body}-turns-${s.turns}@${iso(s.jd)}`;
 export function transitFacts(r: TransitResult, segs: Segment[], range: { from: number; to: number }, most = 400) {
   const inside = (jd: number) => jd >= range.from && jd <= range.to;
   const rows = [
-    ...r.bars.map((b) => ({ jd: b.exact[0] ?? b.closest.jd, text: `[${barCode(b)}] ${mover(b.layer, b.body)} ${ASPECT[b.type]} natal ${POINT[b.target]}: in orb ${b.openStart ? "since before" : "from"} ${iso(b.enter)} ${b.openEnd ? "until after" : "to"} ${iso(b.leave)}, ${b.exact.length ? `exact on ${b.exact.map(iso).join(", ")}` : `closest ${iso(b.closest.jd)} at ${degMin(b.closest.orb)}, never exact in this range`}` })),
-    ...r.ingresses.filter((g) => inside(g.jd)).map((g) => ({ jd: g.jd, text: `[${LAYER[g.layer]}${g.body}-enters-${g.kind === "house" ? "house-" : ""}${g.to}@${iso(g.jd)}] ${mover(g.layer, g.body)} ${g.retro ? "moves back into" : "enters"} ${g.kind === "sign" ? cap(g.to) : `house ${g.to}`}: on ${iso(g.jd)}` })),
-    ...r.stations.filter((s) => inside(s.jd)).map((s) => ({ jd: s.jd, text: `[${LAYER[s.layer]}${s.body}-turns-${s.turns}@${iso(s.jd)}] ${mover(s.layer, s.body)} turns ${s.turns}: on ${iso(s.jd)} at ${at(s.lon, segs)}` })),
+    ...r.bars.map((b) => ({ jd: b.exact[0] ?? b.closest.jd, text: `[${barCode(b)}] ${mover(b.layer, b.body)} ${ASPECT[b.type]} natal ${POINT[b.target]}: ${barText(b)}` })),
+    ...r.ingresses.filter((g) => inside(g.jd)).map((g) => ({ jd: g.jd, text: `[${ingressCode(g)}] ${mover(g.layer, g.body)} ${g.retro ? "moves back into" : "enters"} ${g.kind === "sign" ? cap(g.to) : `house ${g.to}`}: on ${iso(g.jd)}` })),
+    ...r.stations.filter((s) => inside(s.jd)).map((s) => ({ jd: s.jd, text: `[${stationCode(s)}] ${mover(s.layer, s.body)} turns ${s.turns}: on ${iso(s.jd)} at ${at(s.lon, segs)}` })),
   ].sort((a, b) => a.jd - b.jd);
   return [...rows.slice(0, most).map((x) => x.text), ...(rows.length > most ? [`${rows.length - most} later lines are left out. Ask for a shorter range to see them.`] : [])].join("\n") || "Nothing falls in these dates with the planets and orbs chosen.";
 }

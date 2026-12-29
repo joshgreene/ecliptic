@@ -39,6 +39,7 @@ npm run typecheck
 npm run build && npm start            then, in another window:
 npm run check-app                     drives the app in a browser
 node scripts/check-zodiacs.mjs        drives the zodiac library, on the preview build
+node scripts/check-select.mjs         drives choosing things, and several at once
 node scripts/check-ask.mjs            drives the assistant with a stand-in for the AI, on the preview build
 ```
 

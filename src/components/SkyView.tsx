@@ -13,7 +13,7 @@ const RAD = Math.PI / 180, BELT = 8, clamp = (x: number, a: number, b: number) =
 const TINT = { fire: "--sign-fire", earth: "--sign-earth", air: "--sign-air", water: "--sign-water", none: "--surface" };
 
 /** The sky as seen by turning on the spot. Shapes keep their form (a stereographic projection), and what is below the horizon is shown through the ground. */
-export function SkyView({ data, sky, segments, layers, selected, onSelect, label }: { data: SkyData; sky: SkyResult; segments: Segment[]; layers: Layers; selected?: PointId; onSelect: (id?: PointId) => void; label: string }) {
+export function SkyView({ data, sky, segments, layers, selected, onSelect, label }: { data: SkyData; sky: SkyResult; segments: Segment[]; layers: Layers; selected?: PointId; onSelect: (id: PointId | undefined, more: boolean) => void; label: string }) {
   const canvas = useRef<HTMLCanvasElement>(null), [view, setView] = useState<View>({ az: 180, alt: 25, fov: 110 }), [size, setSize] = useState({ w: 800, h: 480 }), [theme, setTheme] = useState(0);
   const touches = useRef(new Map<number, { x: number; y: number }>()), moved = useRef(0), hits = useRef<{ id: PointId; x: number; y: number }[]>([]);
   // Fixed directions, worked out once per set of data.
@@ -91,7 +91,7 @@ export function SkyView({ data, sky, segments, layers, selected, onSelect, label
         if (t.size === 2) { const o = [...t].find(([id]) => id !== e.pointerId)![1], a = Math.hypot(was.x - o.x, was.y - o.y), b = Math.hypot(now.x - o.x, now.y - o.y); if (a > 5 && b > 5) closer(a / b); } else look(now.x - was.x, now.y - was.y);
         t.set(e.pointerId, now); }}
       onPointerCancel={(e) => { touches.current.delete(e.pointerId); }}
-      onPointerUp={(e) => { touches.current.delete(e.pointerId); if (moved.current > 6 || touches.current.size) return; const b = e.currentTarget.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, near = hits.current.map((k) => ({ ...k, d: Math.hypot(k.x - x, k.y - y) })).sort((a, z) => a.d - z.d)[0]; onSelect(near && near.d < 22 ? near.id : undefined); }} />
+      onPointerUp={(e) => { touches.current.delete(e.pointerId); if (moved.current > 6 || touches.current.size) return; const b = e.currentTarget.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, near = hits.current.map((k) => ({ ...k, d: Math.hypot(k.x - x, k.y - y) })).sort((a, z) => a.d - z.d)[0]; onSelect(near && near.d < 22 ? near.id : undefined, e.shiftKey || e.metaKey || e.ctrlKey); }} />
     <p className="skyfacing" aria-hidden="true">{view.alt > 80 ? "Looking overhead" : view.alt < -80 ? "Looking straight down" : `Looking ${facing}${view.alt < -3 ? ", below the horizon" : ""}`}</p>
     <div className="skytools noprint"><div className="steps" role="group" aria-label="Look">{([["North", 0, 25], ["East", 90, 25], ["South", 180, 25], ["West", 270, 25], ["Overhead", 180, 89]] as const).map(([n, az, alt]) => <button key={n} className="btn" onClick={() => setView((v) => ({ az, alt, fov: n === "Overhead" ? 170 : Math.min(v.fov, 110) }))}>{n}</button>)}</div>
       <div className="steps"><button className="btn" aria-label="Closer" onClick={() => closer(0.7)}>+</button><button className="btn" aria-label="Wider" onClick={() => closer(1 / 0.7)}>−</button></div></div>

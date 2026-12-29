@@ -10,6 +10,9 @@ import { chartFacts } from "@/lib/facts";
 import { useLibrary } from "@/lib/library";
 import { AUTOMATIC, field, lookUp, otherChart, type Answer, type Call } from "@/lib/lookups";
 import type { SavedChart } from "@/lib/model";
+import { natalPick } from "@/lib/picks";
+import { selectionFacts, useRelations } from "@/lib/relations";
+import { useSelection } from "@/lib/selection";
 import { why } from "@/lib/shared";
 
 type Part = { type: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: string };
@@ -51,44 +54,47 @@ function Room({ a }: { a: Assistant }) {
 }
 type RoomProps = { a: Assistant; chart: SavedChart; settings: ReturnType<typeof useLibrary>["settings"]; id?: ChatId; chat?: { state: string; problem?: string; guide: string }; turns: { n: number; role: string; content: string }[]; draft: string; onStart: (id: ChatId) => void; onNew: () => void };
 function Chat({ a, chart: c, settings, id, chat, turns, draft, onStart, onNew }: RoomProps) {
-  const ask = useAsk(), path = usePathname(), [text, setText] = useState(""), [notes, setNotes] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string>(), end = useRef<HTMLDivElement>(null);
+  const ask = useAsk(), sel = useSelection(), relations = useRelations(), picks = sel.picks, many = picks.length > 1, path = usePathname(), [text, setText] = useState(""), [notes, setNotes] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string>(), end = useRef<HTMLDivElement>(null);
   const natal = useJob({ kind: "chart", input: c.input, aspects: settings.aspects }), facts = useMemo(() => natal.data && !natal.busy ? chartFacts(natal.data, c.input) : undefined, [natal.data, natal.busy, c.input]);
   const said = useMemo(() => turns.map((t) => ({ ...t, parts: JSON.parse(t.content) as Part[] })), [turns]);
   const known: Facts = useMemo(() => factsIn([chat?.guide ?? "", ...said.filter((t) => t.role === "user").flatMap((t) => t.parts.map((p) => p.text ?? p.content ?? ""))]), [said, chat?.guide]);
-  const here = useMemo(() => factsIn([facts ?? "", ask.open ? ask.screen.current?.text() ?? "" : ""]), [facts, ask.about, ask.open, ask.screen]);
-  const state = chat?.state ?? "idle", waiting = state === "working" || state === "tools", about = ask.about && here.has(ask.about) ? ask.about : undefined, full = state === "closed", last = said.at(-1);
+  const state = chat?.state ?? "idle", waiting = state === "working" || state === "tools", full = state === "closed", last = said.at(-1);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns.length, draft, state]);
   const send = async () => {
-    const q = text.trim(); if (!q || !facts || waiting || busy) return; setBusy(true); setProblem(undefined);
-    const screen = [ask.screen.current?.text() ?? `The ${path.slice(1) || "chart"} page. What it shows isn’t included.`, about ? `The question is about [${about}], which they have chosen on the screen.` : "Nothing is chosen on the screen.", ...(notes && c.notes.trim() ? [`[my-notes] The astrologer’s own notes: ${c.notes.replace(/\s+/g, " ").slice(0, 8000)}`] : [])].join("\n");
+    const q = text.trim(); if (!q || !facts || waiting || busy || relations.busy) return; setBusy(true); setProblem(undefined);
+    // What they chose and their notes come first, so a long page is what gets cut if there is too much to send.
+    const first = [picks.length ? selectionFacts(picks, relations) : "Nothing is chosen on the screen.", ...(notes && c.notes.trim() ? [`[my-notes] The astrologer’s own notes: ${c.notes.replace(/\s+/g, " ").slice(0, 8000)}`] : [])].map((x) => x.length > 11_000 ? x.slice(0, x.lastIndexOf("\n", 11_000)) : x).join("\n");
+    const rest = ask.screen.current?.text() ?? `The ${path.slice(1) || "chart"} page. What else it shows isn’t included.`, room = 19_900 - first.length, screen = `${first}\n${rest.length > room ? rest.slice(0, Math.max(0, rest.lastIndexOf("\n", room))) : rest}`;
     try { const to = await a.send({ ...(id ? { chat: id } : {}), clientId: c.clientId, facts, screen, question: q }); setText(""); if (!id) onStart(to); } catch (e) { setProblem(why(e)); }
     setBusy(false);
   };
+  /** Shows what an answer points to: on the chart where it’s part of it, or by moving the page to its date. */
+  const cite = (code: string) => { const p = natal.data && natalPick(code, natal.data, c.input.zodiac.segments); if (p) sel.only(p); else ask.screen.current?.go?.(code); };
   const act = (p: Promise<unknown>) => { setProblem(undefined); p.catch((e) => setProblem(why(e))); };
   return <>
     <div className="askbody" aria-live="polite" aria-busy={waiting}>
-      {!said.length && <div className="askstart"><p>Ask about this chart. Choose a planet, a sign, a house or an aspect line first and the question will be about that.</p>{[about ? "What does this mean in this chart?" : "What stands out most in this chart?", "What matters most in the next three months?"].map((q) => <button key={q} className="btn" onClick={() => setText(q)}>{q}</button>)}</div>}
+      {!said.length && <div className="askstart"><p>Ask about this chart. Choose anything on the screen first and the question will be about that. Hold Shift to choose several, or press and hold on a touch screen.</p>{(many ? ["How do these work together?", "Where do these pull against each other?", "How would I explain this to a client?"] : picks.length ? ["What does this mean in this chart?", "What else in the chart touches this?"] : ["What stands out most in this chart?", "What matters most in the next three months?"]).map((q) => <button key={q} className="btn" onClick={() => setText(q)}>{q}</button>)}</div>}
       {said.map((t) => t.role === "user" ? t.parts.at(-1)?.type === "text" && <p key={t.n} className="asked"><span className="sr">You asked: </span>{t.parts.at(-1)!.text}</p>
-        : <div key={t.n} className="answer">{t.parts.map((p, i) => p.type === "text" ? <Words key={i} text={p.text!} facts={known} /> : <Looked key={i} call={p as Call} />)}</div>)}
-      {state === "working" && (draft ? <div className="answer"><Words text={draft} facts={known} writing /></div> : <p className="caption">Thinking.</p>)}
+        : <div key={t.n} className="answer">{t.parts.map((p, i) => p.type === "text" ? <Words key={i} text={p.text!} facts={known} onCite={cite} /> : <Looked key={i} call={p as Call} />)}</div>)}
+      {state === "working" && (draft ? <div className="answer"><Words text={draft} facts={known} onCite={cite} writing /></div> : <p className="caption">Thinking.</p>)}
       {state === "tools" && last && <Lookups key={last.n} a={a} id={id!} chart={c} settings={settings} calls={last.parts.filter((p) => p.type === "tool_use") as Call[]} facts={known} others={said.flatMap((t) => t.parts).filter((p) => p.type === "tool_result" && /^The person allowed this chart/.test(p.content ?? "")).length} />}
       {chat?.problem && !waiting && <p className="notice"><span>{chat.problem}</span>{state === "failed" && <button className="btn" onClick={() => act(a.retry(id!))}>Try again</button>}{full && <button className="btn" onClick={onNew}>New chat</button>}</p>}
       <div ref={end} />
     </div>
     {!full && <form className="askform" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-      {about && <p className="about"><span>About: <b>{label(here.get(about))}</b></span><button type="button" className="btn quiet" aria-label="Ask about the whole chart instead" onClick={() => ask.setAbout(undefined)}>Clear</button></p>}
+      {picks.length > 0 && <p className="about"><span>About: <b>{picks.map((p) => p.label).join(" · ")}</b></span><button type="button" className="btn quiet" aria-label="Ask about the whole chart instead" onClick={() => sel.clear()}>Clear</button></p>}
       <label className="field"><span className="sr">Your question</span><textarea rows={3} value={text} maxLength={4000} placeholder="Ask a question" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} /></label>
       {c.notes.trim() && <label className="check"><input type="checkbox" checked={notes} onChange={(e) => setNotes(e.target.checked)} />Include my notes on this chart</label>}
       {(problem || natal.error) && <p className="formerror" role="alert">{problem ?? natal.error}</p>}
-      <div className="actions">{waiting ? <button type="button" className="btn" onClick={() => act(a.stop(id!))}>Stop</button> : <button className="btn primary" disabled={!text.trim() || !facts || busy}>Ask</button>}</div>
+      <div className="actions">{waiting ? <button type="button" className="btn" onClick={() => act(a.stop(id!))}>Stop</button> : <button className="btn primary" disabled={!text.trim() || !facts || busy || relations.busy}>Ask</button>}</div>
       {!said.length && <p className="caption">The chart’s positions are sent to Anthropic, which makes Claude. The name, birth date, time and place are not, so leave them out of your question too.</p>}
     </form>}
   </>;
 }
 /** An answer, with a button for each fact it rests on. */
-function Words({ text, facts, writing }: { text: string; facts: Facts; writing?: boolean }) {
-  const { screen } = useAsk(), list = blocks(text, facts), [shown, show] = useState<{ at: number; code: string }>();
-  return <>{list.map((b, i) => { const body = b.pieces.map((p, k) => "text" in p ? <Bold key={k} text={p.text} /> : p.fact && <button key={k} className="cite" aria-expanded={shown?.at === i && shown.code === p.code} title={p.fact} onClick={() => { show(shown?.at === i && shown.code === p.code ? undefined : { at: i, code: p.code }); screen.current?.pick?.(p.code); }}>{label(p.fact)}</button>);
+function Words({ text, facts, writing, onCite }: { text: string; facts: Facts; writing?: boolean; onCite: (code: string) => void }) {
+  const list = blocks(text, facts), [shown, show] = useState<{ at: number; code: string }>();
+  return <>{list.map((b, i) => { const body = b.pieces.map((p, k) => "text" in p ? <Bold key={k} text={p.text} /> : p.fact && <button key={k} className="cite" aria-expanded={shown?.at === i && shown.code === p.code} title={p.fact} onClick={() => { show(shown?.at === i && shown.code === p.code ? undefined : { at: i, code: p.code }); onCite(p.code); }}>{label(p.fact)}</button>);
     return <div key={i} className={b.kind === "li" ? "point" : undefined}>{b.kind === "h" ? <h3 className="label">{body}</h3> : <p>{body}{b.bare && !(writing && i === list.length - 1) && <span className="bare" title="This part doesn’t point to anything in the chart or the guidebook">General</span>}</p>}{shown?.at === i && <p className="factline">{facts.get(shown.code)}</p>}</div>; })}</>;
 }
 const Bold = ({ text }: { text: string }) => <>{text.split(/\*\*(.+?)\*\*/g).map((s, i) => i % 2 ? <b key={i}>{s}</b> : s)}</>;

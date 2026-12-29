@@ -1,0 +1,13 @@
+import { createRoot } from "react-dom/client";
+import { Shell } from "@/components/Shell";
+import { ChartPage } from "@/components/ChartPage";
+import { TransitsPage } from "@/components/TransitsPage";
+import { LibraryPage } from "@/components/LibraryPage";
+import { SettingsPage } from "@/components/SettingsPage";
+import { usePathname } from "./shims";
+import "@/brand/tokens.css";
+import "@/app/app.css";
+import "./preview.css";
+const PAGES: Record<string, () => React.ReactNode> = { "/": ChartPage, "/transits": TransitsPage, "/library": LibraryPage, "/settings": SettingsPage };
+function App() { const Page = PAGES[usePathname()]; return <><p className="previewbar">Preview. Charts you make stay in this browser. PDF, image and file downloads work only in the full app.</p><Shell><Page /></Shell></>; }
+createRoot(document.getElementById("root")!).render(<App />);

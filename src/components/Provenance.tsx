@@ -1,0 +1,22 @@
+import type { SavedChart } from "@/lib/model";
+import type { Zodiac } from "@/engine/types";
+import { degMin } from "@/lib/names";
+import { formatOffset } from "@/lib/time";
+const STAR: Record<string, string> = { Sheratan: "Beta Arietis" };
+export function zeroText(z: Zodiac) {
+  const f = z.fiducial;
+  if (f.kind === "tropical") return "from the equinox";
+  if (f.kind === "star") return `${STAR[f.star] ?? f.star} at ${degMin(f.at)} Aries`;
+  return f.mode === 18 ? "J2000 frame" : "";
+}
+export const when = (c: SavedChart) => {
+  const [y, m, d] = c.input.date.split("-").map(Number), t = new Date(Date.UTC(2000, m - 1, d)); t.setUTCFullYear(y);
+  return `${new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" }).format(t)}, ${c.input.time}`;
+};
+/** Everything needed to work the chart out again, printed on every chart. */
+export function Provenance({ chart }: { chart: SavedChart }) {
+  const i = chart.input, z = i.zodiac, zero = zeroText(z);
+  return <p className="caption provenance">
+    {z.name}, version {z.version}{zero && ` (${zero})`}. {{ equal: "Equal houses from the Ascendant", whole: "Whole sign houses", placidus: "Placidus houses" }[i.houses]}. {i.observer === "topocentric" ? "Topocentric" : "Geocentric"}. {i.nodes === "true" ? "True" : "Mean"} nodes. UTC {formatOffset(i.offset)}, {chart.offsetSource === "records" ? "from time zone records" : "entered by hand"}. {Math.abs(i.lat).toFixed(4)}° {i.lat < 0 ? "S" : "N"}, {Math.abs(i.lon).toFixed(4)}° {i.lon < 0 ? "W" : "E"}.
+  </p>;
+}

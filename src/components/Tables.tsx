@@ -1,0 +1,47 @@
+"use client";
+import type { GlyphId } from "@/brand/glyphs";
+import { ANGLE, NATURE } from "@/engine/aspects";
+import { houseOf } from "@/engine/chart";
+import type { Chart, PointId, Segment } from "@/engine/types";
+import { nearBoundary, place } from "@/engine/zodiac";
+import { ASPECT, POINT, SHORT, cap, degMin } from "@/lib/names";
+import { Glyph } from "./Glyph";
+
+export const PointMark = ({ id }: { id: PointId }) => SHORT[id] ? <span className="axmark" aria-hidden="true">{SHORT[id]}</span> : <Glyph id={id as GlyphId} />;
+const Name = ({ id }: { id: PointId }) => <span className="named"><PointMark id={id} />{POINT[id]}</span>;
+
+export function Positions({ chart, segments, selected, onSelect }: { chart: Chart; segments: Segment[]; selected?: PointId; onSelect: (id?: PointId) => void }) {
+  return <table className="table"><thead><tr><th>Point</th><th className="n">Position</th><th>Sign</th><th className="n">House</th></tr></thead><tbody>
+    {chart.points.map((p) => { const q = place(p.lon, segments), near = nearBoundary(p.lon, segments);
+      return <tr key={p.id} className={p.id === selected ? "on" : ""}>
+        <td><button className="rowbtn" aria-pressed={p.id === selected} onClick={() => onSelect(p.id === selected ? undefined : p.id)}><Name id={p.id} />{p.retro && p.id !== "node" && p.id !== "southnode" && <Glyph id="retrograde" size={14} label="Retrograde" className="retro" />}</button></td>
+        <td className="n"><b>{q.deg}°</b> {String(q.min).padStart(2, "0")}′</td>
+        <td><span className="named"><Glyph id={q.sign} size={20} />{cap(q.sign)}</span>{near && <span className="near">{degMin(near.by)} from {cap(near.sign)}</span>}</td>
+        <td className="n">{houseOf(p.lon, chart.cusps)}</td></tr>; })}
+  </tbody></table>;
+}
+const TRIVIAL = new Set(["asc ds", "mc ic", "node southnode"]);
+export function Aspects({ chart, selected }: { chart: Chart; selected?: PointId }) {
+  const list = chart.aspects.filter((a) => !TRIVIAL.has(`${a.a} ${a.b}`) && (!selected || a.a === selected || a.b === selected));
+  if (!list.length) return <p className="empty">No aspects within the current orbs.</p>;
+  return <table className="table"><thead><tr><th>Aspect</th><th className="n">Orb</th><th>Motion</th></tr></thead><tbody>
+    {list.map((a) => <tr key={`${a.a}${a.b}${a.type}`}><td><span className="named"><Glyph id={a.type} className={NATURE[a.type]} />{POINT[a.a]} {ASPECT[a.type]} {POINT[a.b]}</span></td><td className="n"><b>{degMin(a.orb)}</b></td><td>{a.applying ? "Closing" : "Opening"}</td></tr>)}
+  </tbody></table>;
+}
+export function AspectGrid({ chart }: { chart: Chart }) {
+  const ids = chart.points.map((p) => p.id), by = new Map(chart.aspects.flatMap((a) => [[`${a.a} ${a.b}`, a], [`${a.b} ${a.a}`, a]]));
+  return <div className="scroll"><table className="grid"><caption className="caption">Orb in degrees and minutes. A is closing (applying), S is opening (separating).</caption><tbody>
+    {ids.map((r, i) => <tr key={r}><th scope="row" title={POINT[r]}><PointMark id={r} /><span className="sr">{POINT[r]}</span></th>
+      {ids.slice(0, i).map((c) => { const a = by.get(`${r} ${c}`); const m = a && Math.floor(a.orb * 60 + 1e-7);
+        return <td key={c} title={a && `${POINT[r]} ${ASPECT[a.type]} ${POINT[c]}, ${ANGLE[a.type]}°`}>{a && <><Glyph id={a.type} size={16} className={NATURE[a.type]} label={ASPECT[a.type]} /><span>{Math.floor(m! / 60)}{a.applying ? "A" : "S"}{String(m! % 60).padStart(2, "0")}</span></>}</td>; })}
+      <td className="diag"><PointMark id={r} /></td></tr>)}
+  </tbody></table></div>;
+}
+export function Declination({ chart, selected }: { chart: Chart; selected?: PointId }) {
+  const list = chart.parallels.filter((a) => !TRIVIAL.has(`${a.a} ${a.b}`) && (!selected || a.a === selected || a.b === selected));
+  return <><table className="table"><thead><tr><th>Point</th><th className="n">Declination</th></tr></thead><tbody>
+    {chart.points.map((p) => <tr key={p.id}><td><Name id={p.id} /></td><td className="n"><b>{degMin(p.decl)}</b> {p.decl < 0 ? "south" : "north"}</td></tr>)}</tbody></table>
+    <h3 className="label gap">Parallels</h3>
+    {list.length ? <table className="table"><thead><tr><th>Aspect</th><th className="n">Orb</th></tr></thead><tbody>{list.map((a) => <tr key={`${a.a}${a.b}${a.type}`}><td><span className="named"><Glyph id={a.type} />{POINT[a.a]} {a.type} {POINT[a.b]}</span></td><td className="n"><b>{degMin(a.orb)}</b></td></tr>)}</tbody></table> : <p className="empty">None within the current orb.</p>}
+  </>;
+}

@@ -1,0 +1,50 @@
+# Ecliptic
+
+A web app for sidereal astrology with 13 unequal signs: natal charts, transits and a transit timeline.
+
+The zodiac is a setting, and everything follows it. A zodiac is a zero point (a star, an ayanamsha or the equinox) and a list of where each sign starts. The wheel, houses, sign changes and transit search all use the same one. See `src/engine/zodiac.ts`.
+
+## Run it
+
+```
+npm install
+npm run dev
+```
+
+Without any keys, charts are kept in the browser. For accounts, copy `.env.example` to `.env.local` and fill it in.
+
+## Set up accounts
+
+1. Create a Convex project and a Clerk application.
+2. In Clerk, turn on the Convex integration, and allow sign-in by email link and Google. Allow people to delete their own account.
+3. In Convex, set `CLERK_JWT_ISSUER_DOMAIN` to the address the Clerk integration shows.
+4. In Vercel, import this repository and set the build command to `npx convex deploy --cmd 'npm run build'`. Add `CONVEX_DEPLOY_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` and `NEXT_PUBLIC_SOURCE_URL`.
+
+`convex/_generated` is written by `npx convex dev`. Run it after changing anything in `convex`, and commit the result.
+
+## Checks
+
+```
+npm test                              engine, clock times and account privacy
+npm run typecheck
+npm run build && npm start            then, in another window:
+npm run check-app                     drives the app in a browser
+```
+
+Never put a real person's birth details in this repository. To test against real charts, keep them in a JSON file elsewhere and set `REFERENCE_CHARTS` to its path.
+
+## Where things are
+
+- `src/engine`: calculations. No screens, no storage. Runs in a web worker.
+- `src/components`: the screens, the wheel and the timeline.
+- `convex`: accounts and saved charts. Every read and write goes through `convex/owned.ts`, which checks who is asking.
+- `brand/tokens.json`: colours, type and spacing. Change this file to restyle the app.
+
+## Known limits
+
+- The app starts with the astronomical constellation borders. For other unequal signs, copy a zodiac in Settings and change where each sign starts. New charts use the first zodiac of your own.
+- Time zone records come from the browser and are thin before 1970. The offset used is always shown and can be changed.
+
+## License
+
+GNU Affero General Public License, version 3 or later. Calculations use the Swiss Ephemeris, copyright Astrodienst AG. Place data comes from GeoNames (CC BY). The fonts are Atkinson Hyperlegible Next and Libre Caslon Text, under the SIL Open Font License; their licenses are in `public/fonts`. Constellation borders come from Astronomy Engine (MIT).

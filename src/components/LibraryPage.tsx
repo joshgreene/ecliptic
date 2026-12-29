@@ -1,0 +1,40 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { checkSegments } from "@/engine/zodiac";
+import { download } from "@/lib/export";
+import { useLibrary } from "@/lib/library";
+import { newId, type SavedChart } from "@/lib/model";
+import { when } from "./Provenance";
+
+/** Accepts only files this app wrote, and only charts that can be drawn. */
+export function readBackup(text: string): SavedChart[] {
+  const j = JSON.parse(text);
+  if (j?.format !== "astrology-backup" || !Array.isArray(j.charts)) throw new Error("format");
+  return j.charts.map((c: any): SavedChart => {
+    const i = c?.input, num = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+    if (typeof c?.name !== "string" || !i || !/^\d{4}-\d\d-\d\d$/.test(i.date) || !/^\d\d:\d\d(:\d\d)?$/.test(i.time) || ![i.offset, i.lat, i.lon].every(num) || !Array.isArray(i.zodiac?.segments) || checkSegments(i.zodiac.segments) || !["tropical", "ayanamsha", "star"].includes(i.zodiac.fiducial?.kind)) throw new Error("chart");
+    const z = i.zodiac, one = <T extends string>(v: any, l: readonly T[]) => l.includes(v) ? v as T : l[0];
+    return { clientId: typeof c.clientId === "string" && c.clientId.length <= 64 ? c.clientId : newId(), name: c.name.slice(0, 200), place: String(c.place ?? "").slice(0, 300), zone: typeof c.zone === "string" ? c.zone : null, offsetSource: one(c.offsetSource, ["records", "typed"]), tags: Array.isArray(c.tags) ? c.tags.map(String) : [], notes: String(c.notes ?? ""), updatedAt: num(c.updatedAt) ? c.updatedAt : Date.now(),
+      input: { date: i.date, time: i.time, offset: i.offset, lat: i.lat, lon: i.lon, houses: one(i.houses, ["equal", "whole", "placidus"]), observer: one(i.observer, ["topocentric", "geocentric"]), nodes: one(i.nodes, ["true", "mean"]),
+        zodiac: { id: String(z.id), name: String(z.name), version: num(z.version) ? z.version : 1, ...(z.note ? { note: String(z.note) } : {}), segments: z.segments.map((s: any) => ({ sign: s.sign, start: s.start })), fiducial: z.fiducial } } };
+  });
+}
+export function LibraryPage() {
+  const { ready, charts, deleted, settings, open, remove, restore, save, saveSettings, account } = useLibrary(), router = useRouter(), file = useRef<HTMLInputElement>(null);
+  const [find, setFind] = useState(""), [tag, setTag] = useState<string>(), [said, setSaid] = useState<string>();
+  if (!ready) return <p className="empty">Opening your charts.</p>;
+  const tags = [...new Set(charts.flatMap((c) => c.tags))].sort(), f = find.trim().toLowerCase();
+  const list = charts.filter((c) => (!tag || c.tags.includes(tag)) && (!f || [c.name, c.place, c.notes, c.input.date, ...c.tags].some((s) => s.toLowerCase().includes(f))));
+  return <div className="page">
+    <div className="head"><div><h1 className="title">Library</h1><p>{account.state === "in" ? "Saved to your account and available wherever you sign in." : account.state === "off" ? "Saved in this browser. Accounts are not connected yet." : "Saved in this browser only. Sign in to keep your charts everywhere."}</p></div>
+      <div className="tools"><button className="btn dl" onClick={() => download(new Blob([JSON.stringify({ format: "astrology-backup", version: 1, charts, settings }, null, 2)], { type: "application/json" }), `Charts ${new Date().toLocaleDateString("en-CA")}.json`)}>Download everything</button><button className="btn" onClick={() => file.current?.click()}>Restore from a file</button>
+        <input ref={file} type="file" accept="application/json,.json" hidden onChange={async (e) => { const x = e.target.files?.[0]; e.target.value = ""; if (!x) return; try { const text = await x.text(), got = readBackup(text); got.forEach(save); const s = JSON.parse(text).settings; const mine = Array.isArray(s?.zodiacs) ? s.zodiacs.filter((z: any) => z?.segments && z.fiducial && !checkSegments(z.segments) && !settings.zodiacs.some((o) => o.id === z.id)) : []; if (mine.length) saveSettings({ ...settings, zodiacs: [...settings.zodiacs, ...mine] }); setSaid(`${got.length} ${got.length === 1 ? "chart" : "charts"}${mine.length ? ` and ${mine.length} ${mine.length === 1 ? "zodiac" : "zodiacs"}` : ""} restored.`); } catch { setSaid("That file is not a backup from this app, or it is damaged. Nothing was changed."); } }} /></div></div>
+    {said && <p className="notice" role="status">{said}</p>}
+    <label className="field search">Search names, places, dates, tags and notes<input type="search" value={find} onChange={(e) => setFind(e.target.value)} /></label>
+    {tags.length > 0 && <div className="steps">{tags.map((t) => <button key={t} className="btn" aria-pressed={t === tag} onClick={() => setTag(t === tag ? undefined : t)}>{t}</button>)}</div>}
+    {list.length ? <table className="table"><thead><tr><th>Name</th><th>Born</th><th>Place</th><th>Tags</th><th><span className="sr">Actions</span></th></tr></thead><tbody>{list.map((c) => <tr key={c.clientId}><td><button className="linkbtn" onClick={() => { open(c.clientId); router.push("/"); }}><b>{c.name}</b></button></td><td>{when(c)}</td><td className="wrap">{c.place}</td><td className="wrap">{c.tags.join(", ")}</td><td className="n"><button className="btn quiet" aria-label={`Delete ${c.name}`} onClick={() => remove(c.clientId)}>Delete</button></td></tr>)}</tbody></table>
+      : <p className="empty">{charts.length ? "No charts match." : "No saved charts yet. Choose New chart to make the first one."}</p>}
+    {deleted.length > 0 && <details className="filters"><summary>Deleted in the last 30 days: {deleted.length}</summary><table className="table"><tbody>{deleted.map((c) => <tr key={c.clientId}><td>{c.name}</td><td className="n"><button className="btn quiet" onClick={() => restore(c.clientId)}>Bring back</button></td></tr>)}</tbody></table></details>}
+  </div>;
+}

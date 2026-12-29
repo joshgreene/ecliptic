@@ -1,0 +1,59 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { useJob } from "@/engine/client";
+import type { ChartInput, PointId } from "@/engine/types";
+import { ZODIACS } from "@/engine/zodiac";
+import { savePng } from "@/lib/export";
+import { useLibrary } from "@/lib/library";
+import { ChartForm } from "./ChartForm";
+import { Provenance, when } from "./Provenance";
+import { AspectGrid, Aspects, Declination, Positions } from "./Tables";
+import { Wheel } from "./Wheel";
+
+const VIEWS = ["Positions", "Aspects", "Grid", "Declination", "Notes"] as const;
+export function ChartPage() {
+  const { ready, current: c, settings, save } = useLibrary();
+  const [view, setView] = useState<(typeof VIEWS)[number]>("Positions"), [selected, select] = useState<PointId>(), [editing, setEditing] = useState(false), [problem, setProblem] = useState<string>();
+  const { data, error } = useJob(ready ? { kind: "chart", input: c.input, aspects: settings.aspects } : null);
+  useEffect(() => select(undefined), [c.clientId]);
+  const segs = c.input.zodiac.segments, all = [...ZODIACS, ...settings.zodiacs], newest = all.find((z) => z.id === c.input.zodiac.id);
+  const set = (input: Partial<ChartInput>) => save({ ...c, input: { ...c.input, ...input }, updatedAt: Date.now() });
+  if (!ready) return <p className="empty">Opening your charts.</p>;
+  return <div className="page">
+    <div className="head"><div><h1 className="title">{c.name}</h1><p>{when(c)}, {c.place}</p></div>
+      <div className="tools noprint"><button className="btn" onClick={() => setEditing(true)}>Edit</button><button className="btn dl" onClick={() => window.print()}>Print or save PDF</button>
+        <button className="btn dl" onClick={() => { const svg = document.querySelector<SVGSVGElement>("#natal"); if (svg) savePng(svg, c.name).catch(() => setProblem("The image could not be saved. Try Print or save PDF.")); }}>Save image</button></div></div>
+    <div className="onlyprint"><Provenance chart={c} /></div>
+    <div className="options noprint">
+      <label className="field">Zodiac<select value={c.input.zodiac.id} onChange={(e) => set({ zodiac: all.find((z) => z.id === e.target.value)! })}>
+        {!newest && <option value={c.input.zodiac.id}>{c.input.zodiac.name}</option>}{all.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select></label>
+      <label className="field">Houses<select value={c.input.houses} onChange={(e) => set({ houses: e.target.value as ChartInput["houses"] })}><option value="equal">Equal, from the Ascendant</option><option value="whole">Whole sign</option><option value="placidus">Placidus</option></select></label>
+      <label className="field">Seen from<select value={c.input.observer} onChange={(e) => set({ observer: e.target.value as ChartInput["observer"] })}><option value="topocentric">The birthplace</option><option value="geocentric">The Earth’s center</option></select></label>
+      <label className="field">Nodes<select value={c.input.nodes} onChange={(e) => set({ nodes: e.target.value as ChartInput["nodes"] })}><option value="true">True</option><option value="mean">Mean</option></select></label>
+    </div>
+    {newest && newest.version > c.input.zodiac.version && <div className="notice noprint"><span>This chart uses version {c.input.zodiac.version} of its zodiac. Version {newest.version} is available.</span><button className="btn" onClick={() => set({ zodiac: newest })}>Use version {newest.version}</button></div>}
+    {(error || problem) && <p className="notice error" role="alert">{error ?? problem}</p>}
+    {data?.housesFellBack && <p className="notice">Placidus houses can’t be drawn this close to the pole, so Porphyry houses are shown.</p>}
+    {data ? <div className="split">
+      <div className="wheelbox"><Wheel id="natal" chart={data} segments={segs} title={c.name} selected={selected} onSelect={select} /></div>
+      <div className="side">
+        <div className="tabs noprint" role="tablist">{VIEWS.map((v) => <button key={v} role="tab" aria-selected={v === view} onClick={() => setView(v)}>{v}</button>)}</div>
+        <section className={view === "Positions" ? "" : "onlyprint"}><h2 className="heading onlyprint">Positions</h2><Positions chart={data} segments={segs} selected={selected} onSelect={select} /></section>
+        {view === "Aspects" && <section className="noprint"><Aspects chart={data} selected={selected} /></section>}
+        <section className={view === "Declination" ? "noprint" : "hide"}>{view === "Declination" && <Declination chart={data} selected={selected} />}</section>
+        {view === "Notes" && <Notes key={c.clientId} />}
+        <section className={view === "Grid" ? "gridbox" : "gridbox onlyprint"}><h2 className="heading onlyprint">Aspects</h2><AspectGrid chart={data} /></section>
+      </div></div> : !error && <p className="empty">Working out the chart.</p>}
+    <div className="noprint"><Provenance chart={c} /></div>
+    {editing && <ChartForm chart={c} onClose={() => setEditing(false)} />}
+  </div>;
+}
+/** Saves by itself a moment after typing stops, and on leaving. */
+function Notes() {
+  const { current: c, save } = useLibrary(), [notes, setNotes] = useState(c.notes), [tags, setTags] = useState(c.tags.join(", "));
+  const latest = useRef({ c, notes, tags, save }); latest.current = { c, notes, tags, save };
+  const flush = () => { const { c, notes, tags, save } = latest.current, list = [...new Set(tags.split(",").map((t) => t.trim()).filter(Boolean))]; if (notes !== c.notes || list.join() !== c.tags.join()) save({ ...c, notes, tags: list, updatedAt: Date.now() }); };
+  useEffect(() => { const t = setTimeout(flush, 700); return () => clearTimeout(t); }, [notes, tags]);
+  useEffect(() => () => flush(), []);
+  return <section className="noprint"><label className="field">Tags, separated by commas<input value={tags} onChange={(e) => setTags(e.target.value)} /></label><label className="field">Notes<textarea rows={14} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={100000} /></label><p className="caption">Saved as you type.</p></section>;
+}

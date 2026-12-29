@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useJob } from "@/engine/client";
 import { useAsk } from "@/lib/ask";
 import { useAssistant, useChat, useChats, useGuide, type Assistant, type ChatId } from "@/lib/assistant";
@@ -14,6 +14,7 @@ import { natalPick } from "@/lib/picks";
 import { selectionFacts, useRelations } from "@/lib/relations";
 import { useSelection } from "@/lib/selection";
 import { why } from "@/lib/shared";
+import { Picked, useCanAsk } from "./Picked";
 
 type Part = { type: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: string };
 const PARTS = { meanings: "Meanings", voice: "Voice", method: "Method", examples: "Examples" } as const;
@@ -22,14 +23,19 @@ const dollars = (micros: number) => `$${(Math.max(0, micros) / 1e6).toFixed(2)}`
 const label = (fact?: string) => fact?.split(": ")[0];
 
 export function AskPanel() {
-  const ask = useAsk(), assistant = useAssistant(), path = usePathname(), box = useRef<HTMLElement>(null);
-  useEffect(() => { document.documentElement.classList.toggle("asking", ask.open && !!assistant); return () => document.documentElement.classList.remove("asking"); }, [ask.open, assistant]);
-  useEffect(() => { if (ask.open) box.current?.querySelector<HTMLElement>("textarea")?.focus(); }, [ask.open]);
-  if (!ask.open || !assistant || path === "/present" || path === "/shared") return null;
-  return <aside ref={box} className="ask noprint" aria-label="Ask" onKeyDown={(e) => { if (e.key === "Escape") ask.setOpen(false); }}>
-    <div className="askhead"><h2 className="heading">Ask</h2><button className="btn quiet" onClick={() => ask.setOpen(false)}>Close</button></div>
-    {!assistant.status ? <p className="empty">Opening the assistant.</p> : assistant.status.status !== "on" ? <Access a={assistant} /> : <Room a={assistant} />}
+  const ask = useAsk(), assistant = useAssistant(), canAsk = useCanAsk(), path = usePathname(), box = useRef<HTMLElement>(null);
+  useEffect(() => { document.documentElement.classList.toggle("asking", ask.open); return () => document.documentElement.classList.remove("asking"); }, [ask.open]);
+  useEffect(() => { if (ask.open && !matchMedia("(pointer:coarse)").matches) box.current?.querySelector<HTMLElement>("textarea")?.focus(); }, [ask.open]);
+  if (!ask.open || path === "/present" || path === "/shared") return null;
+  return <aside ref={box} className="ask noprint" aria-label={canAsk ? "Ask" : "Selected"} onKeyDown={(e) => { if (e.key === "Escape") ask.setOpen(false); }}>
+    <div className="askhead"><h2 className="heading">{canAsk ? "Ask" : "Selected"}</h2><button className="btn quiet" onClick={() => ask.setOpen(false)}>Close</button></div>
+    {assistant && canAsk && assistant.status?.status === "on" ? <Room a={assistant} /> : <Alone>{assistant && canAsk && <Access a={assistant} />}</Alone>}
   </aside>;
+}
+/** What is chosen and how it fits together, for someone without the chat. */
+function Alone({ children }: { children?: ReactNode }) {
+  const r = useRelations(), { picks } = useSelection();
+  return <><div className="askalone">{picks.length ? <Picked r={r} wide /> : <p className="picks">Nothing is selected. Choose anything on the screen. Hold Shift to choose several, or press and hold on a touch screen.</p>}</div>{children}</>;
 }
 function Access({ a }: { a: Assistant }) {
   const [problem, setProblem] = useState<string>(), s = a.status!.status;
@@ -81,8 +87,8 @@ function Chat({ a, chart: c, settings, id, chat, turns, draft, onStart, onNew }:
       {chat?.problem && !waiting && <p className="notice"><span>{chat.problem}</span>{state === "failed" && <button className="btn" onClick={() => act(a.retry(id!))}>Try again</button>}{full && <button className="btn" onClick={onNew}>New chat</button>}</p>}
       <div ref={end} />
     </div>
+    <Picked r={relations} />
     {!full && <form className="askform" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-      {picks.length > 0 && <p className="about"><span>About: <b>{picks.map((p) => p.label).join(" · ")}</b></span><button type="button" className="btn quiet" aria-label="Ask about the whole chart instead" onClick={() => sel.clear()}>Clear</button></p>}
       <label className="field"><span className="sr">Your question</span><textarea rows={3} value={text} maxLength={4000} placeholder="Ask a question" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} /></label>
       {c.notes.trim() && <label className="check"><input type="checkbox" checked={notes} onChange={(e) => setNotes(e.target.checked)} />Include my notes on this chart</label>}
       {(problem || natal.error) && <p className="formerror" role="alert">{problem ?? natal.error}</p>}

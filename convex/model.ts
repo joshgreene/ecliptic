@@ -18,7 +18,7 @@ export const chartFields = {
 const aspect = v.union(...(["conjunction", "semisextile", "semisquare", "sextile", "square", "trine", "sesquisquare", "quincunx", "opposition"] as const).map((s) => v.literal(s)));
 const body = v.union(...(["sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto", "chiron", "node", "southnode"] as const).map((s) => v.literal(s)));
 export const settingsFields = {
-  zodiacs: v.array(zodiac),
+  zodiacs: v.array(zodiac), newCharts: v.optional(v.string()),
   aspects: v.object({ rules: v.array(v.object({ id: aspect, angle: v.number(), orb: v.number(), on: v.boolean() })), nodeOrb: v.number(), declinationOrb: v.number() }),
   transits: v.object({ bodies: v.array(body), types: v.array(aspect), orb: v.number() }),
 };

@@ -1,10 +1,12 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useJob } from "@/engine/client";
 import type { ChartInput, PointId } from "@/engine/types";
 import { ZODIACS } from "@/engine/zodiac";
 import { savePng } from "@/lib/export";
 import { useLibrary } from "@/lib/library";
+import { useShared } from "@/lib/shared";
 import { ChartForm } from "./ChartForm";
 import { Provenance, when } from "./Provenance";
 import { AspectGrid, Aspects, Declination, Positions } from "./Tables";
@@ -12,7 +14,7 @@ import { Wheel } from "./Wheel";
 
 const VIEWS = ["Positions", "Aspects", "Grid", "Declination", "Notes"] as const;
 export function ChartPage() {
-  const { ready, current: c, settings, save } = useLibrary();
+  const { ready, current: c, settings, save } = useLibrary(), shared = useShared(), router = useRouter();
   const [view, setView] = useState<(typeof VIEWS)[number]>("Positions"), [selected, select] = useState<PointId>(), [editing, setEditing] = useState(false), [problem, setProblem] = useState<string>();
   const { data, error } = useJob(ready ? { kind: "chart", input: c.input, aspects: settings.aspects } : null);
   useEffect(() => select(undefined), [c.clientId]);
@@ -25,8 +27,8 @@ export function ChartPage() {
         <button className="btn dl" onClick={() => { const svg = document.querySelector<SVGSVGElement>("#natal"); if (svg) savePng(svg, c.name).catch(() => setProblem("The image could not be saved. Try Print or save PDF.")); }}>Save image</button></div></div>
     <div className="onlyprint"><Provenance chart={c} /></div>
     <div className="options noprint">
-      <label className="field">Zodiac<select value={c.input.zodiac.id} onChange={(e) => set({ zodiac: all.find((z) => z.id === e.target.value)! })}>
-        {!newest && <option value={c.input.zodiac.id}>{c.input.zodiac.name}</option>}{all.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select></label>
+      <label className="field">Zodiac<select value={c.input.zodiac.id} onChange={(e) => e.target.value === "more" ? router.push("/zodiacs") : set({ zodiac: all.find((z) => z.id === e.target.value)! })}>
+        {!newest && <option value={c.input.zodiac.id}>{c.input.zodiac.name}</option>}{settings.zodiacs.length > 0 && <optgroup label="Yours">{settings.zodiacs.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</optgroup>}<optgroup label="Built in">{ZODIACS.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</optgroup>{shared && <option value="more">Find more in the library</option>}</select></label>
       <label className="field">Houses<select value={c.input.houses} onChange={(e) => set({ houses: e.target.value as ChartInput["houses"] })}><option value="equal">Equal, from the Ascendant</option><option value="whole">Whole sign</option><option value="placidus">Placidus</option></select></label>
       <label className="field">Seen from<select value={c.input.observer} onChange={(e) => set({ observer: e.target.value as ChartInput["observer"] })}><option value="topocentric">The birthplace</option><option value="geocentric">The Earth’s center</option></select></label>
       <label className="field">Nodes<select value={c.input.nodes} onChange={(e) => set({ nodes: e.target.value as ChartInput["nodes"] })}><option value="true">True</option><option value="mean">Mean</option></select></label>

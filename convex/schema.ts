@@ -1,9 +1,13 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { chartFields, settingsFields } from "./model";
+import { chartFields, settingsFields, zodiac } from "./model";
 
 export default defineSchema({
   charts: defineTable({ owner: v.string(), deletedAt: v.optional(v.number()), ...chartFields })
     .index("by_owner", ["owner", "deletedAt"]).index("by_owner_client", ["owner", "clientId"]).index("by_deleted", ["deletedAt"]),
   settings: defineTable({ owner: v.string(), ...settingsFields }).index("by_owner", ["owner"]),
+  // Public. See zodiacs.ts.
+  zodiacs: defineTable({ owner: v.string(), zodiacId: v.string(), by: v.string(), zodiac, updatedAt: v.number(), hidden: v.boolean() })
+    .index("by_owner", ["owner", "zodiacId"]).index("by_hidden", ["hidden", "updatedAt"]),
+  reports: defineTable({ entry: v.id("zodiacs"), owner: v.string() }).index("by_entry", ["entry"]).index("by_owner", ["owner"]),
 });

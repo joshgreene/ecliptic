@@ -5,7 +5,7 @@ import { ownedSettings, requireOwner } from "./owned";
 
 export const get = query({
   args: {},
-  handler: async (ctx) => { const s = await ownedSettings(ctx); return s ? { zodiacs: s.zodiacs, aspects: s.aspects, transits: s.transits } : null; },
+  handler: async (ctx) => { const s = await ownedSettings(ctx); return s ? { zodiacs: s.zodiacs, ...(s.newCharts ? { newCharts: s.newCharts } : {}), aspects: s.aspects, transits: s.transits } : null; },
 });
 export const save = mutation({
   args: { settings: v.object(settingsFields) },

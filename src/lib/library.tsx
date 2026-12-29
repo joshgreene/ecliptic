@@ -4,6 +4,7 @@ import { ClerkProvider, useAuth, useClerk, useUser } from "@clerk/nextjs";
 import { ConvexReactClient, useConvexAuth, useMutation, useQuery } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { api } from "../../convex/_generated/api";
+import { SharedProvider } from "./shared";
 import { DEFAULT_SETTINGS, SAMPLE, type SavedChart, type Settings } from "./model";
 
 export type Account = { state: "off" | "loading" | "out" | "in"; label?: string; signIn: () => void; signOut: () => void; manage: () => void };
@@ -97,5 +98,5 @@ function WithAccount({ children }: { children: ReactNode }) {
 }
 export function LibraryProvider({ children }: { children: ReactNode }) {
   if (!convex) return <LocalLibrary account={{ state: "off", signIn: nothing, signOut: nothing, manage: nothing }}>{children}</LocalLibrary>;
-  return <ClerkProvider><ConvexProviderWithClerk client={convex} useAuth={useAuth}><WithAccount>{children}</WithAccount></ConvexProviderWithClerk></ClerkProvider>;
+  return <ClerkProvider><ConvexProviderWithClerk client={convex} useAuth={useAuth}><SharedProvider><WithAccount>{children}</WithAccount></SharedProvider></ConvexProviderWithClerk></ClerkProvider>;
 }

@@ -29,6 +29,7 @@ npm test                              engine, clock times and account privacy
 npm run typecheck
 npm run build && npm start            then, in another window:
 npm run check-app                     drives the app in a browser
+node scripts/check-zodiacs.mjs        drives the zodiac library, on the preview build
 ```
 
 Never put a real person's birth details in this repository. To test against real charts, keep them in a JSON file elsewhere and set `REFERENCE_CHARTS` to its path.
@@ -38,6 +39,7 @@ Never put a real person's birth details in this repository. To test against real
 - `src/engine`: calculations. No screens, no storage. Runs in a web worker.
 - `src/components`: the screens, the wheel and the timeline.
 - `convex`: accounts and saved charts. Every read and write goes through `convex/owned.ts`, which checks who is asking.
+- `convex/zodiacs.ts`: the public library of zodiacs. New zodiacs are shared unless their owner says otherwise. Three reports hide an entry; to bring one back or remove it, edit the `zodiacs` table in the Convex dashboard.
 - `brand/tokens.json`: colours, type and spacing. Change this file to restyle the app.
 
 ## Known limits

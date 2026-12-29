@@ -3,8 +3,7 @@ import tzlookup from "@photostructure/tz-lookup";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { ChartInput } from "@/engine/types";
-import { ZODIACS } from "@/engine/zodiac";
-import { newId, type SavedChart } from "@/lib/model";
+import { firstZodiac, newId, type SavedChart } from "@/lib/model";
 import { useLibrary } from "@/lib/library";
 import { searchPlaces, type Place } from "@/lib/places";
 import { formatOffset, offsetsFor, parseOffset } from "@/lib/time";
@@ -36,7 +35,7 @@ export function ChartForm({ chart, onClose }: { chart?: SavedChart; onClose: () 
   const submit = () => {
     setTried(true);
     if (wrong) return;
-    const input: ChartInput = { zodiac: lib.settings.zodiacs[0] ?? ZODIACS[0], houses: "equal", observer: "topocentric", nodes: "true", ...chart?.input, date, time, offset: offset!, lat: la!, lon: lo! };
+    const input: ChartInput = { zodiac: firstZodiac(lib.settings), houses: "equal", observer: "topocentric", nodes: "true", ...chart?.input, date, time, offset: offset!, lat: la!, lon: lo! };
     const c: SavedChart = { clientId: chart?.clientId ?? newId(), name: name.trim(), place: place.trim() || `${la}, ${lo}`, zone, offsetSource: override ? "typed" : "records", input, tags: chart?.tags ?? [], notes: chart?.notes ?? "", updatedAt: Date.now() };
     lib.save(c); lib.open(c.clientId); onClose(); if (!chart) router.push("/");
   };

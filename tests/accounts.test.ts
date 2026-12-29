@@ -57,10 +57,40 @@ describe("accounts", () => {
       vi.advanceTimersByTime(2 * 86400e3); await t.mutation(internal.charts.purge, {}); expect(await ana.query(api.charts.deleted, {})).toHaveLength(0);
     } finally { vi.useRealTimers(); }
   });
+  it("shows shared zodiacs to everyone, and only lets their owner change them", async () => {
+    const { t, ana, ben } = start(), z = { ...ZODIACS[0], id: "z1", name: "Ana's signs" };
+    await expect(t.mutation(api.zodiacs.publish, { zodiac: z, by: "" })).rejects.toThrow("Sign in");
+    await expect(t.mutation(api.zodiacs.unpublish, { zodiacId: "z1" })).rejects.toThrow("Sign in");
+    await ana.mutation(api.charts.save, { chart: chart("c1", "Private") });
+    await ana.mutation(api.zodiacs.publish, { zodiac: z, by: "Ana" });
+    const [seen] = await t.query(api.zodiacs.list, {});
+    expect(seen).toMatchObject({ by: "Ana", zodiac: z, mine: false }); expect(Object.keys(seen).sort()).toEqual(["by", "hidden", "key", "mine", "updatedAt", "zodiac"]);
+    // The same id from someone else makes a separate entry.
+    await ben.mutation(api.zodiacs.publish, { zodiac: { ...z, name: "Ben's" }, by: "" }); await ben.mutation(api.zodiacs.unpublish, { zodiacId: "z1" });
+    expect((await t.query(api.zodiacs.list, {})).map((e) => e.zodiac.name)).toEqual(["Ana's signs"]);
+    await ana.mutation(api.zodiacs.publish, { zodiac: { ...z, version: 2 }, by: "" });
+    expect((await ana.query(api.zodiacs.list, {})).map((e) => [e.zodiac.version, e.mine])).toEqual([[2, true]]);
+    await ana.mutation(api.zodiacs.unpublish, { zodiacId: "z1" }); expect(await t.query(api.zodiacs.list, {})).toEqual([]);
+  });
+  it("refuses shared zodiacs that can't be drawn", async () => {
+    const { ana } = start(), z = ZODIACS[0], put = (over: object) => ana.mutation(api.zodiacs.publish, { zodiac: { ...z, ...over }, by: "" });
+    await expect(put({ name: " " })).rejects.toThrow("name"); await expect(put({ note: "x".repeat(501) })).rejects.toThrow("description");
+    await expect(put({ segments: [...z.segments].reverse() })).rejects.toThrow("order"); await expect(put({ segments: z.segments.map((s) => ({ ...s, start: 400 })) })).rejects.toThrow("360");
+    await expect(put({ fiducial: { kind: "star", star: "<b>", at: 0 } })).rejects.toThrow("star");
+    for (const x of ZODIACS) await put({ ...x });
+  });
+  it("hides an entry after three people report it, but never the app's own", async () => {
+    const { t, ana } = start(), as = (n: string) => t.withIdentity({ tokenIdentifier: n });
+    await ana.mutation(api.zodiacs.publish, { zodiac: { ...ZODIACS[0], id: "bad" }, by: "" }); await t.mutation(internal.zodiacs.seed, { zodiac: { ...ZODIACS[0], id: "own" } });
+    for (const e of await t.query(api.zodiacs.list, {})) { await expect(t.mutation(api.zodiacs.report, { key: e.key })).rejects.toThrow("Sign in"); for (const n of ["b", "b", "c"]) await as(n).mutation(api.zodiacs.report, { key: e.key }); }
+    const left = await t.query(api.zodiacs.list, {}); expect(left).toHaveLength(2);
+    for (const e of left) await as("d").mutation(api.zodiacs.report, { key: e.key });
+    expect((await t.query(api.zodiacs.list, {})).map((e) => e.zodiac.id)).toEqual(["own"]); expect((await ana.query(api.zodiacs.list, {}))[0]).toMatchObject({ mine: true, hidden: true });
+  });
   it("erases everything on request", async () => {
     const { t, ana } = start();
-    await ana.mutation(api.charts.save, { chart: chart("a") }); await ana.mutation(api.charts.save, { chart: chart("b") }); await ana.mutation(api.charts.remove, { clientId: "b" }); await ana.mutation(api.settings.save, { settings });
+    await ana.mutation(api.charts.save, { chart: chart("a") }); await ana.mutation(api.charts.save, { chart: chart("b") }); await ana.mutation(api.charts.remove, { clientId: "b" }); await ana.mutation(api.settings.save, { settings }); await ana.mutation(api.zodiacs.publish, { zodiac: ZODIACS[0], by: "Ana" });
     await ana.mutation(api.account.erase, {});
-    expect(await t.run(async (ctx) => [...await ctx.db.query("charts").collect(), ...await ctx.db.query("settings").collect()])).toEqual([]);
+    expect(await t.run(async (ctx) => [...await ctx.db.query("charts").collect(), ...await ctx.db.query("settings").collect(), ...await ctx.db.query("zodiacs").collect()])).toEqual([]);
   });
 });

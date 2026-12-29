@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { chartFields } from "./model";
-import { ownedChart, ownedCharts, requireOwner } from "./owned";
+import { deleteChats, ownedChart, ownedCharts, requireOwner } from "./owned";
 
 const DAY = 86400e3;
 const strip = <T extends { _id: unknown; _creationTime: unknown; owner: unknown }>({ _id, _creationTime, owner, ...rest }: T) => rest;
@@ -45,6 +45,8 @@ export const purge = internalMutation({
     const old = await ctx.db.query("charts").withIndex("by_deleted", (i) => i.gt("deletedAt", 0).lt("deletedAt", Date.now() - 30 * DAY)).take(500);
     for (const c of old) {
       for (const s of await ctx.db.query("shares").withIndex("by_owner", (i) => i.eq("owner", c.owner).eq("clientId", c.clientId)).collect()) await ctx.db.delete(s._id);
+      await deleteChats(ctx, await ctx.db.query("chats").withIndex("by_owner", (i) => i.eq("owner", c.owner).eq("clientId", c.clientId)).collect());
+      for (const n of await ctx.db.query("notes").withIndex("by_owner", (i) => i.eq("owner", c.owner)).collect()) if (n.clientId === c.clientId) await ctx.db.delete(n._id);
       await ctx.db.delete(c._id);
     }
   },

@@ -5,6 +5,7 @@ import type { Zodiac } from "@/engine/types";
 import { DEFAULT_ASPECTS } from "@/engine/aspects";
 import { ZODIACS, checkSegments, widthOf } from "@/engine/zodiac";
 import { useLibrary } from "@/lib/library";
+import { useAssistant } from "@/lib/assistant";
 import { adopted, useShared, why } from "@/lib/shared";
 import { firstZodiac, newId } from "@/lib/model";
 import { cap } from "@/lib/names";
@@ -43,7 +44,7 @@ function ZodiacEditor({ zodiac, onClose }: { zodiac: Zodiac; onClose: () => void
   </form></Dialog>;
 }
 export function SettingsPage() {
-  const { ready, settings, saveSettings, account, erase } = useLibrary(), shared = useShared(), start = firstZodiac(settings).id, [edit, setEdit] = useState<Zodiac>(), [sure, setSure] = useState(false), [said, setSaid] = useState<string>();
+  const { ready, settings, saveSettings, account, erase } = useLibrary(), shared = useShared(), assistant = useAssistant(), start = firstZodiac(settings).id, [edit, setEdit] = useState<Zodiac>(), [sure, setSure] = useState(false), [said, setSaid] = useState<string>();
   if (!ready) return <p className="empty">Opening your settings.</p>;
   const a = settings.aspects, copy = (z: Zodiac): Zodiac => ({ ...structuredClone(z), id: newId(), name: `${z.name}, my version`, version: 1, note: undefined });
   return <div className="page narrow">
@@ -56,6 +57,7 @@ export function SettingsPage() {
         <tr><td>Widest orb for the nodes</td><td /><td><Orb label="Widest orb for the nodes" value={a.nodeOrb} onChange={(nodeOrb) => saveSettings({ ...settings, aspects: { ...a, nodeOrb } })} /></td></tr>
         <tr><td>Parallels in declination</td><td /><td><Orb label="Orb for parallels" value={a.declinationOrb} onChange={(declinationOrb) => saveSettings({ ...settings, aspects: { ...a, declinationOrb } })} /></td></tr></tbody></table>
       <button className="btn" onClick={() => saveSettings({ ...settings, aspects: DEFAULT_ASPECTS })}>Use the original orbs</button></section>
+    {assistant?.status && (assistant.status.admin || assistant.status.status === "on") && <section><h2 className="heading">Assistant</h2><p>Your guidebook holds your own meanings, voice and method for the assistant to follow.</p><div className="steps"><Link className="btn" href="/guide">Open the guidebook</Link>{assistant.status.admin && <Link className="btn" href="/admin">Admin</Link>}</div></section>}
     <section><h2 className="heading">Your data</h2><p>{account.state === "in" ? `Signed in as ${account.label}. ` : ""}You can download everything from the Library.</p>
       {account.state === "in" && <button className="btn" onClick={account.signOut}>Sign out</button>}
       {!sure ? <button className="btn" onClick={() => setSure(true)}>Delete all my data</button> : <div className="notice error"><span>This deletes every chart, note, setting and shared zodiac now. It can’t be undone.{account.state === "in" && " To close the account as well, use Account afterwards."}</span><button className="btn" disabled={account.state === "offline"} onClick={() => erase().then(() => { setSure(false); setSaid("Everything has been deleted."); }, () => setSaid("Your data could not be deleted. Try again."))}>Delete everything</button><button className="btn quiet" onClick={() => setSure(false)}>Keep it</button></div>}

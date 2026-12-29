@@ -4,9 +4,11 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { BODIES } from "@/engine/chart";
 import { useJob } from "@/engine/client";
 import { isStar } from "@/engine/stars";
-import type { BodyId, Point, PointId, Segment, TransitBar, TransitQuery } from "@/engine/types";
+import type { BodyId, Point, PointId, Segment, TransitBar } from "@/engine/types";
 import { place } from "@/engine/zodiac";
 import { useLibrary } from "@/lib/library";
+import { useScreen } from "@/lib/ask";
+import { UNSURE, barCode, lifePoints, setFacts, transitFacts, transitQuery } from "@/lib/facts";
 import { orbFor, timing } from "@/lib/model";
 import { ASPECT, POINT, cap, eclipseName, mover, phaseName } from "@/lib/names";
 import { addMonths, fromIso, iso, jdToMs, midnight, msToJd } from "@/lib/time";
@@ -18,8 +20,6 @@ import { ALL_ASPECTS, OwnOrbsTable, Setups } from "./TransitSetup";
 import { Timeline, day, moment } from "./Timeline";
 import { Wheel, type Ring } from "./Wheel";
 
-/** Points that can't be relied on without a birth time. */
-const UNSURE: PointId[] = ["moon", "asc", "mc"];
 const RANGES = [["A month", 1], ["Three months", 3], ["A year", 12], ["Five years", 60]] as const;
 function Ringed({ rings, segs, all }: { all: PointId[]; rings: Ring[]; segs: Segment[] }) {
   const last = rings.at(-1)!.points, extra = rings.slice(0, -1), cell = (p?: Point) => { if (!p) return <td className="n" />; const q = place(p.lon, segs); return <td className="n"><span className="named"><span><b>{q.deg}°</b> {String(q.min).padStart(2, "0")}′</span><Glyph id={q.sign} size={18} label={cap(q.sign)} />{p.retro && p.id !== "node" && <Glyph id="retrograde" size={14} label="Retrograde" className="retro" />}</span></td>; };
@@ -27,24 +27,29 @@ function Ringed({ rings, segs, all }: { all: PointId[]; rings: Ring[]; segs: Seg
   return <table className="table"><thead><tr><th>Point</th>{rings.toReversed().map((r) => <th key={r.name} className="n">{r.name}</th>)}{!extra.length && <th>Sign</th>}</tr></thead><tbody>{ids.map((id) => <tr key={id}><td><span className="named"><PointMark id={id} />{POINT[id]}</span></td>{rings.toReversed().map((r) => <Fragment key={r.name}>{cell(r.points.find((p) => p.id === id))}</Fragment>)}{!extra.length && <td>{cap(place(last.find((p) => p.id === id)!.lon, segs).sign)}</td>}</tr>)}</tbody></table>;
 }
 export function TransitsPage() {
-  const { ready, current: c, settings, saveSettings } = useLibrary(), t = timing(settings.transits), i = c.input, more = settings.aspects.bodies ?? [], SKY = [...BODIES, "node", ...more] as BodyId[], blind = !!i.unknownTime, LIFE = ([...BODIES, "node", "asc", "mc", ...more] as PointId[]).filter((p) => !blind || !UNSURE.includes(p)), segs = i.zodiac.segments;
+  const { ready, current: c, settings, saveSettings } = useLibrary(), t = timing(settings.transits), i = c.input, more = settings.aspects.bodies ?? [], SKY = [...BODIES, "node", ...more] as BodyId[], blind = !!i.unknownTime, LIFE = lifePoints(settings.aspects, blind), segs = i.zodiac.segments;
   const [range, setRange] = useState<{ from: number; to: number } | null>(null), [at, setAt] = useState(0), [bar, setBar] = useState<TransitBar>(), [selected, select] = useState<PointId>(), [view, setView] = useState<"Timeline" | "Dates">("Timeline");
   // "Now" is read in the browser, so the first drawing never disagrees with the server's clock.
   useEffect(() => { const s = msToJd(midnight(new Date()).getTime()); setRange({ from: s, to: addMonths(s, 12) }); setAt(msToJd(Date.now())); }, []);
   useEffect(() => { setBar(undefined); select(undefined); }, [c.clientId]);
   const natal = useJob(ready ? { kind: "chart", input: i, aspects: settings.aspects } : null);
-  const targets = useMemo(() => (natal.data?.points ?? []).filter((p) => !["ds", "ic", "southnode"].includes(p.id) && !(blind && UNSURE.includes(p.id))).map((p): TransitQuery["targets"][number] => ({ id: p.id, lon: p.lon })).concat((natal.data?.stars ?? []).map((x) => ({ id: x.id, lon: x.lon, only: ["conjunction"] }))), [natal.data, blind]);
   const ok = !!range && range.to > range.from && range.to - range.from <= 3700;
-  const found = useJob(ok && targets.length && !natal.busy ? { kind: "transits", query: { ...range!, birth: natal.data!.jd, progressed: t.progressed.filter((p) => LIFE.includes(p)), arc: t.arc.filter((p) => LIFE.includes(p)), own: t.own, nodes: i.nodes, bodies: t.bodies, types: t.types, orb: t.orb, targets, cusps: natal.data!.cusps, zodiac: i.zodiac, lat: i.lat, lon: i.lon, observer: i.observer } } : null);
+  const found = useJob(ok && natal.data && !natal.busy ? { kind: "transits", query: transitQuery(natal.data, i, settings.transits, settings.aspects, range!) } : null);
   const sky = useJob(ready && at ? { kind: "positions", days: [at], bodies: SKY, zodiac: i.zodiac, lat: i.lat, lon: i.lon, observer: i.observer, nodes: i.nodes } : null);
   // Hours of void time can't be seen on a long range, so they are worked out only when there is room to show them.
   const moon = useJob(ok && t.moon.length ? { kind: "moon", zodiac: i.zodiac, ...range!, phases: t.moon.includes("phases"), eclipses: t.moon.includes("eclipses"), voids: t.moon.includes("voids") && range!.to - range!.from <= 125 } : null);
   const today = useJob(ready && at ? { kind: "moon", zodiac: i.zodiac, from: at, to: at + 1e-4, voids: true } : null);
   const life = useJob(ready && at ? { kind: "life", input: i, at, aspects: settings.aspects, progressed: LIFE, arc: LIFE } : null);
   const born = natal.data?.jd ?? 0, rings = [...(t.rings.includes("progressed") && life.data ? [{ name: "Progressed", points: life.data.progressed }] : []), ...(t.rings.includes("arc") && life.data ? [{ name: "Solar arc", points: life.data.arc }] : []), ...(sky.data ? [{ name: "Transiting", points: sky.data[0] }] : [])];
+  const active = useMemo(() => found.data ? { ...found.data, bars: found.data.bars.filter((b) => b.id === bar?.id || b.enter <= at && b.leave >= at), ingresses: [], stations: [] } : undefined, [found.data, at, bar]);
+  const birth = natal.data, now = sky.data?.[0];
+  useScreen(range && birth && now && active ? {
+    text: () => `The transits page, showing ${iso(at)}. The timeline runs from ${iso(range.from)} to ${iso(range.to)}.\n${setFacts(now, "Transiting", "sky", iso(at), birth, segs)}\nIn orb on that date, by the orbs chosen\n${transitFacts(active, segs, range, 80)}`,
+    selected: bar ? barCode(bar) : selected, pick: (code) => { const day = /@(\d{4}-\d{2}-\d{2})$/.exec(code)?.[1], p = code.split(/[-@]/).find((x) => birth.points.some((q) => q.id === x)); if (day) go(fromIso(day) + 0.5); if (p && !day) select(p as PointId); },
+  } : null);
   if (!ready || !range) return <p className="empty">Opening your charts.</p>;
 
-  const go = (jd: number) => { setAt(jd); setBar(undefined); if (jd < range.from || jd > range.to) { const len = range.to - range.from; const f = msToJd(midnight(new Date(jdToMs(jd))).getTime()); setRange({ from: f, to: f + len }); } };
+  function go(jd: number) { if (!range) return; setAt(jd); setBar(undefined); if (jd < range.from || jd > range.to) { const len = range.to - range.from; const f = msToJd(midnight(new Date(jdToMs(jd))).getTime()); setRange({ from: f, to: f + len }); } }
   const pick = (b: TransitBar) => {
     // Pressing the same bar again moves on to its next exact date.
     const dates = b.exact.length ? b.exact : [b.closest.jd], next = bar?.id === b.id ? dates[(dates.findIndex((d) => Math.abs(d - at) < 1e-4) + 1) % dates.length] : dates[0];

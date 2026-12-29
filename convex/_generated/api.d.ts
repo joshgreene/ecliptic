@@ -9,6 +9,13 @@
  */
 
 import type * as account from "../account.js";
+import type * as admin from "../admin.js";
+import type * as ask from "../ask.js";
+import type * as askCall from "../askCall.js";
+import type * as askModel from "../askModel.js";
+import type * as askRun from "../askRun.js";
+import type * as budget from "../budget.js";
+import type * as guide from "../guide.js";
 import type * as charts from "../charts.js";
 import type * as crons from "../crons.js";
 import type * as model from "../model.js";
@@ -25,6 +32,13 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   account: typeof account;
+  admin: typeof admin;
+  ask: typeof ask;
+  askCall: typeof askCall;
+  askModel: typeof askModel;
+  askRun: typeof askRun;
+  budget: typeof budget;
+  guide: typeof guide;
   charts: typeof charts;
   crons: typeof crons;
   model: typeof model;

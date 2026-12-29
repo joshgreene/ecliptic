@@ -29,11 +29,11 @@ export function Positions({ chart, segments, selected, onSelect }: { chart: Char
   </tbody></table>;
 }
 const TRIVIAL = new Set(["asc ds", "mc ic", "node southnode"]);
-export function Aspects({ chart, selected }: { chart: Chart; selected?: PointId }) {
+export function Aspects({ chart, selected, onAsk, asked }: { chart: Chart; selected?: PointId; /** Given while the Ask panel is open. */ onAsk?: (code: string) => void; asked?: string }) {
   const list = chart.aspects.filter((a) => !TRIVIAL.has(`${a.a} ${a.b}`) && (!selected || a.a === selected || a.b === selected));
   if (!list.length) return <p className="empty">No aspects within the current orbs.</p>;
   return <table className="table"><thead><tr><th>Aspect</th><th className="n">Orb</th><th>Motion</th></tr></thead><tbody>
-    {list.map((a) => <tr key={`${a.a}${a.b}${a.type}`}><td><span className="named"><Glyph id={a.type} className={NATURE[a.type]} />{POINT[a.a]} {ASPECT[a.type]} {POINT[a.b]}</span></td><td className="n"><b>{degMin(a.orb)}</b></td><td>{a.applying === undefined ? "Depends on the time" : a.applying ? "Closing" : "Opening"}</td></tr>)}
+    {list.map((a) => { const code = `${a.a}-${a.type}-${a.b}`, name = <span className="named"><Glyph id={a.type} className={NATURE[a.type]} />{POINT[a.a]} {ASPECT[a.type]} {POINT[a.b]}</span>; return <tr key={code} className={asked === code ? "on" : ""}><td>{onAsk ? <button className="rowbtn" aria-pressed={asked === code} onClick={() => onAsk(code)}>{name}</button> : name}</td><td className="n"><b>{degMin(a.orb)}</b></td><td>{a.applying === undefined ? "Depends on the time" : a.applying ? "Closing" : "Opening"}</td></tr>; })}
   </tbody></table>;
 }
 export function AspectGrid({ chart }: { chart: Chart }) {

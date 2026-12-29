@@ -33,3 +33,14 @@ export const shareFields = {
   clientId: v.string(), token: v.string(), title: v.string(), words: v.string(), readings: v.array(reading), updatedAt: v.number(),
   chart: v.object({ place: chartFields.place, zone: chartFields.zone, offsetSource: chartFields.offsetSource, input: chartFields.input, adjustedFrom }), aspects: v.optional(settingsFields.aspects),
 };
+
+/** The assistant. Amounts are in millionths of a dollar unless they say cents. */
+export const part = v.union(v.literal("meanings"), v.literal("voice"), v.literal("method"), v.literal("examples"));
+export const accessFields = { email: v.string(), name: v.string(), status: v.union(v.literal("asked"), v.literal("on"), v.literal("off")), cents: v.number(), askedAt: v.number() };
+export const appFields = { aiOn: v.boolean(), ceiling: v.number(), model: v.union(v.literal("claude-opus-5-6"), v.literal("claude-sonnet-5-6")) };
+export const chatFields = {
+  clientId: v.string(), title: v.string(), system: v.string(), model: v.string(), facts: v.string(), state: v.union(v.literal("idle"), v.literal("working"), v.literal("tools"), v.literal("failed"), v.literal("closed")),
+  /** Where the fixed instructions end and the guidebook begins. */
+  base: v.number(), problem: v.optional(v.string()), rounds: v.number(), turns: v.number(), size: v.number(), run: v.number(), updatedAt: v.number(),
+};
+export const noteFields = { part, about: v.string(), text: v.string(), /** Set when it belongs to one client's chart only. */ clientId: v.optional(v.string()), number: v.number(), updatedAt: v.number(), gone: v.optional(v.boolean()), was: v.array(v.object({ part, about: v.string(), text: v.string(), at: v.number() })) };

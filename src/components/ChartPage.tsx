@@ -10,6 +10,7 @@ import { useLibrary } from "@/lib/library";
 import { EXTRA } from "@/engine/chart";
 import { HOUSES, POINT } from "@/lib/names";
 import { useShared } from "@/lib/shared";
+import { useAsk, useScreen } from "@/lib/ask";
 import { ChartForm } from "./ChartForm";
 import { ClientFile } from "./ClientFile";
 import { Lots } from "./Lots";
@@ -24,7 +25,9 @@ export function ChartPage() {
   const { ready, current: c, settings, save, saveSettings } = useLibrary(), extra = settings.aspects.bodies ?? [], shared = useShared(), router = useRouter();
   const [view, setView] = useState<(typeof VIEWS)[number]>("Positions"), [selected, select] = useState<PointId>(), [editing, setEditing] = useState(false), [sharing, setSharing] = useState(false), [problem, setProblem] = useState<string>();
   const { data, error } = useJob(ready ? { kind: "chart", input: c.input, aspects: settings.aspects } : null);
-  useEffect(() => select(undefined), [c.clientId]);
+  const ask = useAsk(), [asked, setAsked] = useState<string>(), choose = (p?: PointId) => { select(p); setAsked(undefined); }, onAsk = ask.open ? (code: string) => { select(undefined); setAsked(code); } : undefined;
+  useEffect(() => { select(undefined); setAsked(undefined); }, [c.clientId]);
+  useScreen(data ? { text: () => `The chart page, with the ${view} list open.`, selected: asked ?? selected, pick: (code) => { const p = code.split("-").find((x) => data.points.some((q) => q.id === x)); if (!/[:@]/.test(code) && p) choose(p as PointId); } } : null);
   const segs = c.input.zodiac.segments, all = [...ZODIACS, ...settings.zodiacs], newest = all.find((z) => z.id === c.input.zodiac.id);
   const set = (input: Partial<ChartInput>) => save({ ...c, input: { ...c.input, ...input }, updatedAt: Date.now() });
   if (!ready) return <p className="empty">Opening your charts.</p>;
@@ -48,11 +51,11 @@ export function ChartPage() {
     {c.input.unknownTime && <p className="notice noprint">The birth time isn’t known. Positions are for midday, houses and angles are left out, and only aspects that hold all day are shown.</p>}
     {data?.housesFellBack && <p className="notice noprint">{HOUSES[c.input.houses]} houses can’t be drawn this close to the pole, so Porphyry houses are shown.</p>}
     {data ? <div className="split noprint">
-      <div className="wheelbox"><Wheel id="natal" chart={data} segments={segs} title={c.name} selected={selected} onSelect={select} /></div>
+      <div className="wheelbox"><Wheel id="natal" chart={data} segments={segs} title={c.name} selected={selected} onSelect={choose} onAsk={onAsk} asked={asked} /></div>
       <div className="side">
         <div className="tabs noprint" role="tablist">{VIEWS.filter((v) => v !== "Stars" || data.stars).map((v) => <button key={v} role="tab" aria-selected={v === view} onClick={() => setView(v)}>{v === "Lots" ? "Lots and dignities" : v}</button>)}</div>
-        {view === "Positions" && <section><Positions chart={data} segments={segs} selected={selected} onSelect={select} /></section>}
-        {view === "Aspects" && <section><Aspects chart={data} selected={selected} /></section>}
+        {view === "Positions" && <section><Positions chart={data} segments={segs} selected={selected} onSelect={choose} /></section>}
+        {view === "Aspects" && <section><Aspects chart={data} selected={selected} onAsk={onAsk} asked={asked} /></section>}
         {view === "Declination" && <section><Declination chart={data} selected={selected} /></section>}
         {view === "Stars" && data.stars && <section><Stars chart={data} segments={segs} /></section>}
         {view === "Lots" && <Lots chart={data} segments={segs} />}

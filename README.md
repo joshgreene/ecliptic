@@ -27,6 +27,7 @@ Without any keys, charts are kept in the browser. For accounts, copy `.env.examp
 2. In Clerk, turn on the Convex integration, and allow sign-in by email link and Google. Allow people to delete their own account.
 3. In Convex, set `CLERK_JWT_ISSUER_DOMAIN` to the address the Clerk integration shows.
 4. In Vercel, import this repository and set the build command to `npx convex deploy --cmd 'npm run build'`. Add `CONVEX_DEPLOY_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` and `NEXT_PUBLIC_SOURCE_URL`.
+5. For the assistant, which is optional: in Convex, set `ADMINS` to the sign-in id or confirmed email address of whoever runs the app (separate several with commas), and `ANTHROPIC_API_KEY` to a key from the Claude Console. Only those people can open `/admin`, where access and spending limits are set. Without a key the assistant stays hidden from everyone else. Set a spending limit in the Console as well. The assistant’s default model needs 30-day data retention.
 
 `convex/_generated` is written by `npx convex dev`. Run it after changing anything in `convex`, and commit the result.
 
@@ -38,6 +39,7 @@ npm run typecheck
 npm run build && npm start            then, in another window:
 npm run check-app                     drives the app in a browser
 node scripts/check-zodiacs.mjs        drives the zodiac library, on the preview build
+node scripts/check-ask.mjs            drives the assistant with a stand-in for the AI, on the preview build
 ```
 
 Never put a real person's birth details in this repository. To test against real charts, keep them in a JSON file elsewhere and set `REFERENCE_CHARTS` to its path.

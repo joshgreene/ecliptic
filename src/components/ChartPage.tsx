@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useJob } from "@/engine/client";
@@ -6,6 +7,7 @@ import type { ChartInput, PointId } from "@/engine/types";
 import { ZODIACS } from "@/engine/zodiac";
 import { savePng } from "@/lib/export";
 import { useLibrary } from "@/lib/library";
+import { HOUSES } from "@/lib/names";
 import { useShared } from "@/lib/shared";
 import { ChartForm } from "./ChartForm";
 import { Provenance, when } from "./Provenance";
@@ -23,19 +25,19 @@ export function ChartPage() {
   if (!ready) return <p className="empty">Opening your charts.</p>;
   return <div className="page">
     <div className="head"><div><h1 className="title">{c.name}</h1><p>{when(c)}, {c.place}</p></div>
-      <div className="tools noprint"><button className="btn" onClick={() => setEditing(true)}>Edit</button><button className="btn dl" onClick={() => window.print()}>Print or save PDF</button>
+      <div className="tools noprint"><button className="btn" onClick={() => setEditing(true)}>Edit</button><Link className="btn" href="/compare">Compare zodiacs</Link><button className="btn dl" onClick={() => window.print()}>Print or save PDF</button>
         <button className="btn dl" onClick={() => { const svg = document.querySelector<SVGSVGElement>("#natal"); if (svg) savePng(svg, c.name).catch(() => setProblem("The image could not be saved. Try Print or save PDF.")); }}>Save image</button></div></div>
     <div className="onlyprint"><Provenance chart={c} /></div>
     <div className="options noprint">
       <label className="field">Zodiac<select value={c.input.zodiac.id} onChange={(e) => e.target.value === "more" ? router.push("/zodiacs") : set({ zodiac: all.find((z) => z.id === e.target.value)! })}>
         {!newest && <option value={c.input.zodiac.id}>{c.input.zodiac.name}</option>}{settings.zodiacs.length > 0 && <optgroup label="Yours">{settings.zodiacs.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</optgroup>}<optgroup label="Built in">{ZODIACS.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</optgroup>{shared && <option value="more">Find more in the library</option>}</select></label>
-      <label className="field">Houses<select value={c.input.houses} onChange={(e) => set({ houses: e.target.value as ChartInput["houses"] })}><option value="equal">Equal, from the Ascendant</option><option value="whole">Whole sign</option><option value="placidus">Placidus</option></select></label>
+      <label className="field">Houses<select value={c.input.houses} onChange={(e) => set({ houses: e.target.value as ChartInput["houses"] })}>{Object.entries(HOUSES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
       <label className="field">Seen from<select value={c.input.observer} onChange={(e) => set({ observer: e.target.value as ChartInput["observer"] })}><option value="topocentric">The birthplace</option><option value="geocentric">The Earth’s center</option></select></label>
       <label className="field">Nodes<select value={c.input.nodes} onChange={(e) => set({ nodes: e.target.value as ChartInput["nodes"] })}><option value="true">True</option><option value="mean">Mean</option></select></label>
     </div>
     {newest && newest.version > c.input.zodiac.version && <div className="notice noprint"><span>This chart uses version {c.input.zodiac.version} of its zodiac. Version {newest.version} is available.</span><button className="btn" onClick={() => set({ zodiac: newest })}>Use version {newest.version}</button></div>}
     {(error || problem) && <p className="notice error" role="alert">{error ?? problem}</p>}
-    {data?.housesFellBack && <p className="notice">Placidus houses can’t be drawn this close to the pole, so Porphyry houses are shown.</p>}
+    {data?.housesFellBack && <p className="notice">{HOUSES[c.input.houses]} houses can’t be drawn this close to the pole, so Porphyry houses are shown.</p>}
     {data ? <div className="split">
       <div className="wheelbox"><Wheel id="natal" chart={data} segments={segs} title={c.name} selected={selected} onSelect={select} /></div>
       <div className="side">

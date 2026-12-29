@@ -2,7 +2,7 @@
 import type { GlyphId } from "@/brand/glyphs";
 import { ANGLE, NATURE } from "@/engine/aspects";
 import { houseOf } from "@/engine/chart";
-import type { Chart, PointId, Segment } from "@/engine/types";
+import type { Chart, CrossAspect, PointId, Segment } from "@/engine/types";
 import { nearBoundary, place } from "@/engine/zodiac";
 import { ASPECT, POINT, SHORT, cap, degMin } from "@/lib/names";
 import { Glyph } from "./Glyph";
@@ -44,4 +44,10 @@ export function Declination({ chart, selected }: { chart: Chart; selected?: Poin
     <h3 className="label gap">Parallels</h3>
     {list.length ? <table className="table"><thead><tr><th>Aspect</th><th className="n">Orb</th></tr></thead><tbody>{list.map((a) => <tr key={`${a.a}${a.b}${a.type}`}><td><span className="named"><Glyph id={a.type} />{POINT[a.a]} {a.type} {POINT[a.b]}</span></td><td className="n"><b>{degMin(a.orb)}</b></td></tr>)}</tbody></table> : <p className="empty">None within the current orb.</p>}
   </>;
+}
+/** Aspects from one chart to another. */
+export function Between({ list, a, b, selected }: { list: CrossAspect[]; a: string; b: string; selected?: PointId }) {
+  const shown = list.filter((x) => !["ds", "ic", "southnode"].includes(x.a) && !["ds", "ic", "southnode"].includes(x.b) && (!selected || x.a === selected));
+  if (!shown.length) return <p className="empty">No aspects within the current orbs.</p>;
+  return <table className="table"><thead><tr><th>{a}</th><th>Aspect</th><th>{b}</th><th className="n">Orb</th></tr></thead><tbody>{shown.map((x) => <tr key={`${x.a}${x.b}${x.type}`}><td><Name id={x.a} /></td><td><span className="named"><Glyph id={x.type} className={NATURE[x.type]} />{ASPECT[x.type]}</span></td><td><Name id={x.b} /></td><td className="n"><b>{degMin(x.orb)}</b></td></tr>)}</tbody></table>;
 }

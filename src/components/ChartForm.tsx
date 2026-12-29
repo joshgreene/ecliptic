@@ -1,13 +1,14 @@
 "use client";
 import tzlookup from "@photostructure/tz-lookup";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { ChartInput } from "@/engine/types";
 import { firstZodiac, newId, type SavedChart } from "@/lib/model";
 import { useLibrary } from "@/lib/library";
-import { searchPlaces, type Place } from "@/lib/places";
+import type { Place } from "@/lib/places";
 import { formatOffset, offsetsFor, parseOffset } from "@/lib/time";
 import { Dialog } from "./Dialog";
+import { PlaceField } from "./PlaceField";
 
 const coord = (s: string, max: number) => { const n = Number(s); return s.trim() !== "" && Number.isFinite(n) && Math.abs(n) <= max ? n : null; };
 
@@ -15,16 +16,10 @@ export function ChartForm({ chart, onClose }: { chart?: SavedChart; onClose: () 
   const lib = useLibrary(), router = useRouter(), uid = useId();
   const [name, setName] = useState(chart?.name ?? ""), [date, setDate] = useState(chart?.input.date ?? ""), [time, setTime] = useState(chart?.input.time ?? "");
   const [place, setPlace] = useState(chart?.place ?? ""), [lat, setLat] = useState(chart ? String(chart.input.lat) : ""), [lon, setLon] = useState(chart ? String(chart.input.lon) : "");
-  const [found, setFound] = useState<Place[]>([]), [typing, setTyping] = useState(false), [searchFailed, setSearchFailed] = useState(false), [at, setAt] = useState(0);
   const [typed, setTyped] = useState(chart?.offsetSource === "typed" ? formatOffset(chart.input.offset) : ""), [override, setOverride] = useState(chart?.offsetSource === "typed");
   const [pick, setPick] = useState<number | null>(chart?.offsetSource === "records" ? chart.input.offset : null), [tried, setTried] = useState(false);
 
-  useEffect(() => {
-    if (!typing) return;
-    let live = true; const t = setTimeout(() => searchPlaces(place).then((r) => { if (live) { setFound(r); setAt(0); setSearchFailed(false); } }, () => live && setSearchFailed(true)), 120);
-    return () => { live = false; clearTimeout(t); };
-  }, [place, typing]);
-  const choose = (p: Place) => { setPlace(p.label); setLat(String(p.lat)); setLon(String(p.lon)); setFound([]); setTyping(false); setPick(null); };
+  const choose = (p: Place) => { setPlace(p.label); setLat(String(p.lat)); setLon(String(p.lon)); setPick(null); };
 
   const la = coord(lat, 89.9), lo = coord(lon, 180), dated = /^\d{4}-\d\d-\d\d$/.test(date) && +date.slice(0, 4) >= 1200 && +date.slice(0, 4) < 2400, timed = /^\d\d:\d\d/.test(time);
   const zone = useMemo(() => { try { return la !== null && lo !== null ? tzlookup(la, lo) : null; } catch { return null; } }, [la, lo]);
@@ -46,14 +41,7 @@ export function ChartForm({ chart, onClose }: { chart?: SavedChart; onClose: () 
         <label className="field">Date<input type="date" min="1200-01-01" max="2399-12-31" value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="field">Time<input type="time" step={1} value={time} onChange={(e) => setTime(e.target.value)} /></label>
       </div>
-      <div className="combo">
-        <label className="field">Place<input value={place} role="combobox" aria-expanded={found.length > 0} aria-controls={`${uid}list`} aria-activedescendant={found.length ? `${uid}${at}` : undefined} aria-autocomplete="list" autoComplete="off" placeholder="Start typing a town or city"
-          onChange={(e) => { setPlace(e.target.value); setTyping(true); }}
-          onKeyDown={(e) => { if (!found.length) return; if (e.key === "ArrowDown") { e.preventDefault(); setAt((at + 1) % found.length); } if (e.key === "ArrowUp") { e.preventDefault(); setAt((at + found.length - 1) % found.length); } if (e.key === "Enter") { e.preventDefault(); choose(found[at]); } }}
-          onBlur={() => setTimeout(() => setFound([]), 150)} /></label>
-        {found.length > 0 && <ul id={`${uid}list`} role="listbox">{found.map((p, i) => <li key={`${p.lat}${p.lon}`} id={`${uid}${i}`} role="option" aria-selected={i === at} onMouseDown={(e) => { e.preventDefault(); choose(p); }}>{p.label}</li>)}</ul>}
-      </div>
-      {searchFailed && <p className="caption">The place list could not load. You can enter coordinates instead.</p>}
+      <PlaceField value={place} onText={setPlace} onPick={choose} />
       <div className="two">
         <label className="field">Latitude, north positive<input inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} /></label>
         <label className="field">Longitude, east positive<input inputMode="decimal" value={lon} onChange={(e) => setLon(e.target.value)} /></label>

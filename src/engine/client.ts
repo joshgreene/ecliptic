@@ -1,15 +1,17 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { Chart, Point, TransitResult } from "./types";
-import type { Job } from "./worker";
+import type { Job, Jobs } from "./worker";
 
-type Out<J extends Job> = J["kind"] extends "chart" ? Chart : J["kind"] extends "transits" ? TransitResult : Point[];
+type Out<J extends Job> = Jobs[J["kind"]][1];
 let worker: Worker | undefined, next = 1;
+let tell: (files: string[]) => void;
+/** Settles once the engine is running, with the files it loaded. */
+export const ready = new Promise<string[]>((ok) => { tell = ok; });
 const waiting = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>();
 export function run<J extends Job>(job: J): Promise<Out<J>> {
   if (!worker) {
     worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (e) => { const w = waiting.get(e.data.id); waiting.delete(e.data.id); if (e.data.error) w?.no(new Error(e.data.error)); else w?.ok(e.data.result); };
+    worker.onmessage = (e) => { if (e.data.files) { tell(e.data.files); return; } const w = waiting.get(e.data.id); waiting.delete(e.data.id); if (e.data.error) w?.no(new Error(e.data.error)); else w?.ok(e.data.result); };
     worker.onerror = (e) => { for (const w of waiting.values()) w.no(new Error(e.message || "The calculation engine could not start.")); waiting.clear(); worker = undefined; };
   }
   const id = next++;

@@ -34,3 +34,15 @@ export function parseOffset(text: string): number | null {
 }
 export const jdToMs = (jd: number) => (jd - 2440587.5) * 86400e3;
 export const msToJd = (ms: number) => ms / 86400e3 + 2440587.5;
+
+/** The clock time at a place for a moment, with the offset that was in force there. */
+export function localAt(jd: number, zone: string | null) {
+  const ms = Math.round(jdToMs(jd) / 1000) * 1000, offset = zone ? offsetAt(zone, ms) : 0, t = new Date(ms + offset * 1000), p = (n: number, w = 2) => String(n).padStart(w, "0");
+  return { date: `${p(t.getUTCFullYear(), 4)}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`, time: `${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}`, offset };
+}
+// Dates below are in the reader's own time zone.
+export const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+export const iso = (jd: number) => { const d = new Date(jdToMs(jd) + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+export const fromIso = (s: string) => { const [y, m, d] = s.split("-").map(Number); return msToJd(new Date(y, m - 1, d).getTime()); };
+export const addMonths = (jd: number, n: number) => { const d = new Date(jdToMs(jd)); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return msToJd(d.getTime()); };
+

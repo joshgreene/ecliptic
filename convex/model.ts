@@ -10,15 +10,17 @@ export const chartFields = {
   offsetSource: v.union(v.literal("records"), v.literal("typed")),
   input: v.object({
     date: v.string(), time: v.string(), offset: v.number(), lat: v.number(), lon: v.number(), zodiac,
-    houses: v.union(v.literal("equal"), v.literal("whole"), v.literal("placidus")),
+    houses: v.union(...(["equal", "whole", "placidus", "koch", "porphyry", "regiomontanus", "campanus", "alcabitius", "topocentric", "morinus", "equal-mc"] as const).map((s) => v.literal(s))),
     observer: v.union(v.literal("topocentric"), v.literal("geocentric")), nodes: v.union(v.literal("true"), v.literal("mean")),
   }),
   tags: v.array(v.string()), notes: v.string(), updatedAt: v.number(),
 };
 const aspect = v.union(...(["conjunction", "semisextile", "semisquare", "sextile", "square", "trine", "sesquisquare", "quincunx", "opposition"] as const).map((s) => v.literal(s)));
-const body = v.union(...(["sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto", "chiron", "node", "southnode"] as const).map((s) => v.literal(s)));
+const BODIES = ["sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto", "chiron", "node", "southnode"] as const;
+const body = v.union(...BODIES.map((s) => v.literal(s))), point = v.union(...[...BODIES, "asc", "ds", "mc", "ic"].map((s) => v.literal(s as (typeof BODIES)[number] | "asc" | "ds" | "mc" | "ic")));
 export const settingsFields = {
   zodiacs: v.array(zodiac), newCharts: v.optional(v.string()),
   aspects: v.object({ rules: v.array(v.object({ id: aspect, angle: v.number(), orb: v.number(), on: v.boolean() })), nodeOrb: v.number(), declinationOrb: v.number() }),
-  transits: v.object({ bodies: v.array(body), types: v.array(aspect), orb: v.number() }),
+  transits: v.object({ bodies: v.array(body), types: v.array(aspect), orb: v.number(),
+    progressed: v.optional(v.array(point)), arc: v.optional(v.array(point)), moon: v.optional(v.array(v.union(v.literal("phases"), v.literal("eclipses"), v.literal("voids")))), rings: v.optional(v.array(v.union(v.literal("progressed"), v.literal("arc")))) }),
 };

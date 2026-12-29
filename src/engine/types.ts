@@ -7,7 +7,7 @@ export type Fiducial =
   | { kind: "star"; star: string; at: number };
 export type Zodiac = { id: string; name: string; version: number; fiducial: Fiducial; segments: Segment[]; note?: string };
 
-export type HouseSystem = "equal" | "whole" | "placidus";
+export type HouseSystem = "equal" | "whole" | "placidus" | "koch" | "porphyry" | "regiomontanus" | "campanus" | "alcabitius" | "topocentric" | "morinus" | "equal-mc";
 export type Observer = "topocentric" | "geocentric";
 export type NodeType = "true" | "mean";
 export type BodyId = "sun" | "moon" | "mercury" | "venus" | "mars" | "jupiter" | "saturn" | "uranus" | "neptune" | "pluto" | "chiron" | "node" | "southnode";
@@ -29,16 +29,28 @@ export type AspectSet = { rules: AspectRule[]; nodeOrb: number; declinationOrb: 
 export type Aspect = { a: PointId; b: PointId; type: AspectId; orb: number; applying: boolean };
 export type Parallel = { a: PointId; b: PointId; type: "parallel" | "contraparallel"; orb: number };
 
+/** What moves: the sky itself, the sky a day per year after birth, or the birth chart carried along by the progressed Sun. */
+export type Layer = "transit" | "progressed" | "arc";
 export type TransitBar = {
-  id: string; body: BodyId; target: PointId; type: AspectId;
+  id: string; layer: Layer; body: PointId; target: PointId; type: AspectId;
   enter: number; leave: number; openStart: boolean; openEnd: boolean;
   exact: number[]; stations: number[]; closest: { jd: number; orb: number };
 };
-export type Ingress = { body: BodyId; kind: "sign" | "house"; to: string; jd: number; retro: boolean };
-export type Station = { body: BodyId; jd: number; lon: number; turns: "retrograde" | "direct" };
+export type Ingress = { layer: Layer; body: PointId; kind: "sign" | "house"; to: string; jd: number; retro: boolean };
+export type Station = { layer: Layer; body: PointId; jd: number; lon: number; turns: "retrograde" | "direct" };
 export type TransitQuery = {
   from: number; to: number; bodies: BodyId[]; types: AspectId[]; orb: number;
   targets: { id: PointId; lon: number }[]; cusps: number[];
   zodiac: Zodiac; lat: number; lon: number; observer: Observer;
+  /** Birth moment and the points to progress. Leave out for transits alone. */
+  birth?: number; progressed?: PointId[]; arc?: PointId[]; nodes?: NodeType;
 };
 export type TransitResult = { bars: TransitBar[]; ingresses: Ingress[]; stations: Station[] };
+
+export type Phase = { jd: number; phase: "new" | "first quarter" | "full" | "last quarter"; lon: number };
+export type Eclipse = { jd: number; of: "sun" | "moon"; type: "total" | "annular" | "hybrid" | "partial" | "penumbral"; lon: number };
+/** From the Moon's last major aspect in a sign until it leaves that sign. `last` is missing when it made none there. */
+export type Void = { from: number; to: number; leaves: SignId; enters: SignId; last?: { body: BodyId; type: AspectId } };
+export type MoonResult = { phases: Phase[]; eclipses: Eclipse[]; voids: Void[] };
+export type Return = { jd: number; retro: boolean };
+export type CrossAspect = { a: PointId; b: PointId; type: AspectId; orb: number };

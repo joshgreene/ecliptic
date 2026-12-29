@@ -1,4 +1,4 @@
-import type { AspectId, AspectSet, BodyId, ChartInput, Zodiac } from "@/engine/types";
+import type { AspectId, AspectSet, BodyId, ChartInput, PointId, Zodiac } from "@/engine/types";
 import { DEFAULT_ASPECTS, MAJOR } from "@/engine/aspects";
 import { ZODIACS } from "@/engine/zodiac";
 
@@ -7,7 +7,11 @@ export type SavedChart = {
   clientId: string; name: string; place: string; zone: string | null;
   offsetSource: "records" | "typed"; input: ChartInput; tags: string[]; notes: string; updatedAt: number; deletedAt?: number;
 };
-export type Settings = { zodiacs: Zodiac[]; /** Id of the zodiac new charts start with. */ newCharts?: string; aspects: AspectSet; transits: { bodies: BodyId[]; types: AspectId[]; orb: number } };
+export type Settings = { zodiacs: Zodiac[]; /** Id of the zodiac new charts start with. */ newCharts?: string; aspects: AspectSet; transits: TransitSettings };
+/** The later fields are missing in settings saved before they existed; `timing` fills them in. */
+export type TransitSettings = { bodies: BodyId[]; types: AspectId[]; orb: number; progressed?: PointId[]; arc?: PointId[]; moon?: MoonLane[]; rings?: ("progressed" | "arc")[] };
+export type MoonLane = "phases" | "eclipses" | "voids";
+export const timing = (t: TransitSettings) => ({ progressed: ["sun", "moon", "asc", "mc"] as PointId[], arc: [] as PointId[], moon: ["phases", "eclipses", "voids"] as MoonLane[], rings: [] as ("progressed" | "arc")[], ...t });
 export const DEFAULT_SETTINGS: Settings = { zodiacs: [], aspects: DEFAULT_ASPECTS, transits: { bodies: ["mars", "jupiter", "saturn", "uranus", "neptune", "pluto", "chiron"], types: MAJOR, orb: 1 } };
 /** An invented moment, so the app never opens empty and never shows a real person. */
 export const SAMPLE: SavedChart = {

@@ -1,6 +1,11 @@
 # Ecliptic
 
-A web app for sidereal astrology with 13 unequal signs: natal charts, transits and a transit timeline.
+A web app for astrology in any zodiac, built first for sidereal work with 13 unequal signs.
+
+- Birth charts, two-person charts, and one chart in two zodiacs side by side
+- One timeline for transits, progressions, solar arcs, eclipses, Moon phases and void of course times
+- Returns for any planet and place, profections, a month calendar and a table of positions
+- Import and export in AAF and CSV, and it works offline once it has been opened
 
 The zodiac is a setting, and everything follows it. A zodiac is a zero point (a star, an ayanamsha or the equinox) and a list of where each sign starts. The wheel, houses, sign changes and transit search all use the same one. See `src/engine/zodiac.ts`.
 
@@ -41,6 +46,16 @@ Never put a real person's birth details in this repository. To test against real
 - `convex`: accounts and saved charts. Every read and write goes through `convex/owned.ts`, which checks who is asking.
 - `convex/zodiacs.ts`: the public library of zodiacs. New zodiacs are shared unless their owner says otherwise. Three reports hide an entry; to bring one back or remove it, edit the `zodiacs` table in the Convex dashboard.
 - `brand/tokens.json`: colours, type and spacing. Change this file to restyle the app.
+
+## How the timing is worked out
+
+- Progressions: one day of sky after birth stands for one tropical year (365.24219 days). The Midheaven moves with the progressed Sun, and the Ascendant follows from it at the birth latitude.
+- Solar arcs: every point moves as far as the progressed Sun has moved.
+- Returns: the planet reaches its birth longitude in the chart's own zodiac. With the birthplace as the viewpoint, that is as seen from the place chosen for the return.
+- Void of course: from the Moon's last conjunction, sextile, square, trine or opposition to the Sun or a planet until it leaves its sign, at that zodiac's own boundary. Seen from the Earth's center.
+- Composite: midpoints the short way round. Davison: the real sky halfway between in time and place.
+
+`tests/timing.test.ts` checks these against Astronomy Engine, published eclipse times and the Swiss Ephemeris's own crossing search.
 
 ## Known limits
 

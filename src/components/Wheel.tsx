@@ -23,9 +23,12 @@ export function spread(points: Point[], gap: number): Label[] {
   return a;
 }
 
-type Props = { chart: Chart; segments: Segment[]; title: string; selected?: PointId; onSelect?: (id: PointId | undefined) => void; sky?: Point[]; skyOrb?: number; id?: string };
-export function Wheel({ chart, segments, title, selected, onSelect, sky, skyOrb = 1, id }: Props) {
-  const C = 330, R = 322, S = sky ? 286 : 276, N = sky ? 214 : S, A = sky ? 116 : 112;
+type Props = { chart: Chart; segments: Segment[]; title: string; selected?: PointId; onSelect?: (id: PointId | undefined) => void; rings?: Ring[]; skyOrb?: number; id?: string };
+/** Outer rings, from the inside out. Lines are drawn from the outermost ring to the birth chart. */
+export type Ring = { name: string; points: Point[] };
+export function Wheel({ chart, segments, title, selected, onSelect, rings, skyOrb = 1, id }: Props) {
+  const extra = rings?.length ? rings.length - 1 : 0, sky = rings?.at(-1)?.points;
+  const C = 330 + extra * 72, R = 322 + extra * 72, S = sky ? R - 36 : 276, N = sky ? 214 : S, A = sky ? 116 : 112;
   const asc = chart.points.find((p) => p.id === "asc")!.lon;
   const pt = (lon: number, r: number) => { const t = (180 + mod(lon - asc)) * Math.PI / 180; return [C + r * Math.cos(t), C - r * Math.sin(t)] as const; };
   const P = (lon: number, r: number) => pt(lon, r).map((n) => n.toFixed(1)).join(" ");
@@ -37,7 +40,7 @@ export function Wheel({ chart, segments, title, selected, onSelect, sky, skyOrb 
   const twelve = chart.cusps.length === 12;
   const ticks = Array.from({ length: 360 }, (_, d) => line(d, S, S - (d % 10 ? d % 5 ? 4 : 7 : 11))).join("");
 
-  const marks = (labels: Label[], edge: number, rg: number, rd: number, rm: number | null, rs: number | null, size: number, natal: boolean) => labels.map(({ p, x }) => {
+  const marks = (labels: Label[], edge: number, rg: number, rd: number, rm: number | null, rs: number | null, size: number, natal: boolean, ring = "") => labels.map(({ p, x }) => {
     const q = place(p.lon, segments), g = pt(x, rg), d = pt(x, rd), on = natal && p.id === (selected ?? "sun"), short = SHORT[p.id];
     const body: ReactElement = <>
       <path className="lead" d={`M${P(p.lon, edge)}L${P(p.lon, edge - 11)}L${P(x, rg + size * 0.72)}`} />
@@ -48,7 +51,7 @@ export function Wheel({ chart, segments, title, selected, onSelect, sky, skyOrb 
       {rm && <text className="min" x={pt(x, rm)[0]} y={pt(x, rm)[1] + 5}>{String(q.min).padStart(2, "0")}′</text>}
       {p.retro && rm && !short && p.id !== "node" && p.id !== "southnode" && <GlyphAt id="retrograde" x={pt(x, rm - 19)[0]} y={pt(x, rm - 19)[1]} size={12} />}
     </>;
-    const label = `${natal ? "" : "Transiting "}${POINT[p.id]}, ${q.deg}° ${q.min}′ ${cap(q.sign)}`;
+    const label = `${natal ? "" : `${ring} `}${POINT[p.id]}, ${q.deg}° ${q.min}′ ${cap(q.sign)}`;
     return natal && onSelect
       ? <g key={p.id} className="hit" role="button" tabIndex={0} aria-label={label} aria-pressed={selected === p.id} onClick={() => onSelect(selected === p.id ? undefined : p.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(selected === p.id ? undefined : p.id); } }}><title>{label}</title>{body}</g>
       : <g key={p.id}><title>{label}</title>{body}</g>;
@@ -68,7 +71,7 @@ export function Wheel({ chart, segments, title, selected, onSelect, sky, skyOrb 
   const M = sky ? 0 : 40;
 
   return (
-    <svg id={id} className={sky ? "wheel" : "wheel full"} viewBox={`${-M} ${-M} ${660 + 2 * M} ${660 + 2 * M}`} role="group" aria-label={`Chart wheel, ${title}`}>
+    <svg id={id} className={sky ? "wheel" : "wheel full"} viewBox={`${-M} ${-M} ${2 * C + 2 * M} ${2 * C + 2 * M}`} role="group" aria-label={`Chart wheel, ${title}`}>
       {segments.map((s, i) => {
         const w = widthOf(segments, i), e = s.start + w, big = w > 180 ? 1 : 0, m = pt(s.start + w / 2, (R + S) / 2);
         return <g key={s.sign}><title>{cap(s.sign)}</title><path className={`seg ${ELEMENT[s.sign]}`} d={`M${P(s.start, R)}A${R} ${R} 0 ${big} 0 ${P(e, R)}L${P(e, S)}A${S} ${S} 0 ${big} 1 ${P(s.start, S)}z`} /><GlyphAt id={s.sign} x={m[0]} y={m[1]} size={w < 10 ? 20 : 27} halo={false} /></g>;
@@ -77,11 +80,11 @@ export function Wheel({ chart, segments, title, selected, onSelect, sky, skyOrb 
       {chart.cusps.map((c, i) => { const w = mod(chart.cusps[(i + 1) % chart.cusps.length] - c), mid = c + w / 2, n = pt(mid + ([lon.mc, lon.ic].some((l) => separation(l, mid) < 5) ? w / 4 : 0), A + 12); return <g key={i}>{(sky || ![lon.asc, lon.ds, lon.mc, lon.ic].some((l) => separation(l, c) < 0.5)) && <path className="house" d={line(c, N - (sky ? 0 : 11), A)} />}<text className="hn" x={n[0]} y={n[1] + 5}>{i + 1}</text></g>; })}
       <path className="axis" d={broken(lon.asc) + (sky ? line(lon.ds, N, A) : broken(lon.ds))} />
       <path className={twelve ? "axis thin" : "axis"} d={broken(lon.mc) + (sky ? line(lon.ic, N, A) : broken(lon.ic))} />
-      {[R, S, A, ...(sky ? [N] : [])].map((r) => <circle key={r} className="ring" cx={C} cy={C} r={r} />)}
+      {[R, S, A, ...(sky ? [N] : []), ...Array.from({ length: extra }, (_, k) => N + 72 * (k + 1))].map((r) => <circle key={r} className="ring" cx={C} cy={C} r={r} />)}
       {links.filter((l) => l.type !== "conjunction").map((l) => <path key={l.key} className={`asp ${NATURE[l.type]} ${l.type}${l.on ? "" : " dim"}`} d={`M${P(l.a, A)}L${P(l.b, A)}`} />)}
       {placed.map((q) => <g key={q.key} className={`aspmark ${q.nature}${q.on ? "" : " dim"}`}><GlyphAt id={q.id} x={q.x} y={q.y} size={11} /></g>)}
       {!sky && chart.cusps.map((c, i) => { const q = place(c, segments), [x, y] = pt(c, R + 24); return <g key={i} className="cusp"><title>{`House ${i + 1} starts at ${q.deg}° ${q.min}′ ${cap(q.sign)}`}</title><text x={x} y={y - 3}>{q.deg}° {String(q.min).padStart(2, "0")}′</text><GlyphAt id={q.sign} x={x} y={y + 9} size={13} halo={false} /></g>; })}
-      {sky && marks(spread(sky, 9), S, 264, 233, null, null, 21, false)}
+      {rings?.map((r, k) => { const e = N + 72 * (k + 1), id = `ring${k}`; return <g key={id}>{k < extra && <path className="tick" d={Array.from({ length: 72 }, (_, d) => line(d * 5, e, e - (d % 2 ? 4 : 7))).join("")} />}{marks(spread(r.points, k ? 7.5 : 9), e, e - 22, e - 53, null, null, 21, false, r.name)}</g>; })}
       {sky ? marks(spread(shown, 11.5), N, 186, 153, null, null, 23, true) : marks(spread(shown, 10.5), S, 242, 211, 162, 186, 25, true)}
     </svg>
   );

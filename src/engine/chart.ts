@@ -1,4 +1,4 @@
-import type { AspectSet, BodyId, Chart, ChartInput, Point } from "./types";
+import type { AspectSet, BodyId, Chart, ChartInput, HouseSystem, Point, Segment } from "./types";
 import { findAspects, findParallels } from "./aspects";
 import { Sky, type Swe } from "./swe";
 import { indexAt, mod } from "./zodiac";
@@ -17,24 +17,29 @@ export function julianDay(swe: Swe, date: string, time: string, offset: number) 
   return r.dret[1];
 }
 
-function pointsAt(sky: Sky, jd: number, system: string) {
+const CODE: Partial<Record<HouseSystem, string>> = { placidus: "P", koch: "K", porphyry: "O", regiomontanus: "R", campanus: "C", alcabitius: "B", topocentric: "T", morinus: "M", "equal-mc": "D" };
+/** House cusps for any system. `quadrant` holds the twelve cusps the engine gave for this system. */
+export function cuspsFor(system: HouseSystem, asc: number, quadrant: number[], segs: Segment[]) {
+  if (system === "equal") return Array.from({ length: 12 }, (_, i) => mod(asc + i * 30));
+  if (system === "whole") { const k = indexAt(asc, segs); return segs.map((_, i) => segs[(i + k) % segs.length].start); }
+  return quadrant;
+}
+export const houseCode = (h: HouseSystem) => CODE[h] ?? "P";
+
+export function pointsAt(sky: Sky, jd: number, system: string) {
   const a = sky.angles(jd, system);
   const bodies: Point[] = [...BODIES, "node", "southnode"].map((id) => { const b = sky.body(id as BodyId, jd); return { id: id as BodyId, lon: b.lon, decl: b.decl, retro: b.speed < 0 }; });
   const angles: Point[] = (["asc", "ds", "mc", "ic"] as const).map((id) => ({ id, ...a[id], retro: false }));
   return { points: [...bodies.slice(0, 11), ...angles, ...bodies.slice(11)], angles: a };
 }
 
-export function computeChart(swe: Swe, input: ChartInput, aspects: AspectSet): Chart {
-  const jd = julianDay(swe, input.date, input.time, input.offset);
+export const computeChart = (swe: Swe, input: ChartInput, aspects: AspectSet) => chartAt(swe, julianDay(swe, input.date, input.time, input.offset), input, aspects);
+export function chartAt(swe: Swe, jd: number, input: Omit<ChartInput, "date" | "time" | "offset">, aspects: AspectSet): Chart {
   const sky = new Sky(swe, input.zodiac, input.lat, input.lon, input.observer, input.nodes);
-  const { points, angles } = pointsAt(sky, jd, "P"), later = pointsAt(sky, jd + 1e-4, "P").points;
-  const asc = angles.asc.lon, segs = input.zodiac.segments;
-  let cusps: number[];
-  if (input.houses === "equal") cusps = Array.from({ length: 12 }, (_, i) => mod(asc + i * 30));
-  else if (input.houses === "whole") { const k = indexAt(asc, segs); cusps = segs.map((_, i) => segs[(i + k) % segs.length].start); }
-  else cusps = angles.cusps;
+  const { points, angles } = pointsAt(sky, jd, houseCode(input.houses)), later = pointsAt(sky, jd + 1e-4, "O").points;
+  const cusps = cuspsFor(input.houses, angles.asc.lon, angles.cusps, input.zodiac.segments);
   return {
-    jd, points, cusps, zero: sky.zero(jd), housesFellBack: input.houses === "placidus" && !angles.ok,
+    jd, points, cusps, zero: sky.zero(jd), housesFellBack: input.houses in CODE && !angles.ok,
     aspects: findAspects(points, later, aspects), parallels: findParallels(points, aspects.declinationOrb),
   };
 }

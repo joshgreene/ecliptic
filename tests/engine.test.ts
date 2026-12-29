@@ -93,13 +93,13 @@ describe("transits", () => {
   it("puts every hit within an arcsecond", () => {
     const query = q(), r = findTransits(swe, query), sky = new Sky(swe, query.zodiac, query.lat, query.lon, query.observer, "true"); let n = 0;
     for (const b of r.bars) for (const e of b.exact) { n++; const t = query.targets.find((x) => x.id === b.target)!.lon;
-      expect(Math.abs(Math.abs(norm180(sky.motion(b.body, e).lon - t)) - ANGLE[b.type])).toBeLessThan(1 / 3600); }
+      expect(Math.abs(Math.abs(norm180(sky.motion(b.body as BodyId, e).lon - t)) - ANGLE[b.type])).toBeLessThan(1 / 3600); }
     expect(n).toBeGreaterThan(20);
   });
   it("follows an aspect past the edges of the range", () => {
     const r = findTransits(swe, q({ to: from + 20 })), long = r.bars.filter((b) => b.enter < from);
     const sky = new Sky(swe, z("uneven"), 51.4779, 0, "topocentric", "true");
-    for (const b of long) { const t = q().targets.find((x) => x.id === b.target)!.lon; expect(Math.abs(Math.abs(Math.abs(norm180(sky.motion(b.body, b.enter).lon - t)) - ANGLE[b.type]) - 1)).toBeLessThan(0.001); }
+    for (const b of long) { const t = q().targets.find((x) => x.id === b.target)!.lon; expect(Math.abs(Math.abs(Math.abs(norm180(sky.motion(b.body as BodyId, b.enter).lon - t)) - ANGLE[b.type]) - 1)).toBeLessThan(0.001); }
   });
   it("uses the unequal signs for ingresses", () => {
     const r = findTransits(swe, q({ bodies: ["sun"] })), signs = r.ingresses.filter((i) => i.kind === "sign");

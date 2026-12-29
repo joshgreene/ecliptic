@@ -5,6 +5,7 @@ import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { DEFAULT_ASPECTS } from "@/engine/aspects";
 import { ZODIACS } from "@/engine/zodiac";
+import { HOUSES } from "@/lib/names";
 
 const modules = import.meta.glob("../convex/**/*.ts");
 const start = () => { const t = convexTest(schema, modules); return { t, ana: t.withIdentity({ tokenIdentifier: "ana" }), ben: t.withIdentity({ tokenIdentifier: "ben" }) }; };
@@ -15,6 +16,12 @@ const chart = (clientId = "c1", name = "Invented", updatedAt = 1) => ({
 const settings = { zodiacs: [ZODIACS[0]], aspects: DEFAULT_ASPECTS, transits: { bodies: ["saturn" as const], types: ["square" as const], orb: 1 } };
 
 describe("accounts", () => {
+  it("keeps every house system and timing choice", async () => {
+    const { ana } = start(), full = { ...settings, transits: { ...settings.transits, progressed: ["moon" as const, "asc" as const], arc: ["mc" as const], moon: ["phases" as const, "eclipses" as const, "voids" as const], rings: ["progressed" as const, "arc" as const] } };
+    await ana.mutation(api.settings.save, { settings: full }); expect(await ana.query(api.settings.get, {})).toEqual(full);
+    for (const houses of Object.keys(HOUSES) as (keyof typeof HOUSES)[]) await ana.mutation(api.charts.save, { chart: { ...chart(houses), input: { ...chart().input, houses } } });
+    expect((await ana.query(api.charts.list, {})).length).toBe(11);
+  });
   it("turns away anyone who is not signed in, everywhere", async () => {
     const { t } = start();
     await expect(t.query(api.charts.list, {})).rejects.toThrow("Sign in");

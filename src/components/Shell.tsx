@@ -3,9 +3,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { LibraryProvider, useLibrary } from "@/lib/library";
+import { KeepOffline } from "@/lib/offline";
 import { ChartForm } from "./ChartForm";
 
-const TABS = [["/", "Chart"], ["/transits", "Transits"], ["/library", "Library"], ["/settings", "Settings"]] as const;
+const TABS = [["/", "Chart"], ["/transits", "Transits"], ["/returns", "Returns"], ["/people", "Two people"], ["/calendar", "Calendar"], ["/library", "Library"], ["/settings", "Settings"]] as const;
 function Bar() {
   const path = usePathname(), { account, problem, clearProblem } = useLibrary(), [adding, setAdding] = useState(false), [dark, setDark] = useState(false);
   useEffect(() => setDark(document.documentElement.dataset.theme === "dark"), []);
@@ -19,6 +20,7 @@ function Bar() {
         <button className="btn quiet" onClick={flip}>{dark ? "Day" : "Night"}</button>
         {account.state === "out" && <button className="btn" onClick={account.signIn}>Sign in</button>}
         {account.state === "in" && <button className="btn quiet" onClick={account.manage}>Account</button>}
+        {account.state === "offline" && <span className="caption">Offline</span>}
         <button className="btn primary" onClick={() => setAdding(true)}>New chart</button>
       </div>
     </header>
@@ -26,4 +28,4 @@ function Bar() {
     {adding && <ChartForm onClose={() => setAdding(false)} />}
   </>;
 }
-export function Shell({ children }: { children: ReactNode }) { return <LibraryProvider><Bar /><main>{children}</main></LibraryProvider>; }
+export function Shell({ children }: { children: ReactNode }) { return <LibraryProvider><KeepOffline /><Bar /><main>{children}</main></LibraryProvider>; }

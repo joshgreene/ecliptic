@@ -1,6 +1,6 @@
 import type { SavedChart } from "@/lib/model";
 import type { Zodiac } from "@/engine/types";
-import { degMin } from "@/lib/names";
+import { HOUSES, degMin } from "@/lib/names";
 import { formatOffset } from "@/lib/time";
 const STAR: Record<string, string> = { Sheratan: "Beta Arietis" };
 export function zeroText(z: Zodiac) {
@@ -17,6 +17,6 @@ export const when = (c: SavedChart) => {
 export function Provenance({ chart }: { chart: SavedChart }) {
   const i = chart.input, z = i.zodiac, zero = zeroText(z);
   return <p className="caption provenance">
-    {z.name}, version {z.version}{zero && ` (${zero})`}. {{ equal: "Equal houses from the Ascendant", whole: "Whole sign houses", placidus: "Placidus houses" }[i.houses]}. {i.observer === "topocentric" ? "Topocentric" : "Geocentric"}. {i.nodes === "true" ? "True" : "Mean"} nodes. UTC {formatOffset(i.offset)}, {chart.offsetSource === "records" ? "from time zone records" : "entered by hand"}. {Math.abs(i.lat).toFixed(4)}° {i.lat < 0 ? "S" : "N"}, {Math.abs(i.lon).toFixed(4)}° {i.lon < 0 ? "W" : "E"}.
+    {z.name}, version {z.version}{zero && ` (${zero})`}. {i.houses === "equal" ? "Equal houses from the Ascendant" : i.houses === "equal-mc" ? "Equal houses from the Midheaven" : `${HOUSES[i.houses]} houses`}. {i.observer === "topocentric" ? "Topocentric" : "Geocentric"}. {i.nodes === "true" ? "True" : "Mean"} nodes. UTC {formatOffset(i.offset)}, {chart.offsetSource === "records" ? "from time zone records" : "entered by hand"}. {Math.abs(i.lat).toFixed(4)}° {i.lat < 0 ? "S" : "N"}, {Math.abs(i.lon).toFixed(4)}° {i.lon < 0 ? "W" : "E"}.
   </p>;
 }

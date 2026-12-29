@@ -3,10 +3,14 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { checkSegments } from "@/engine/zodiac";
 import { download } from "@/lib/export";
+import { decode, fromAaf, fromCsv, toAaf, toCsv } from "@/lib/exchange";
 import { useLibrary } from "@/lib/library";
+import { HOUSES } from "@/lib/names";
 import { newId, type SavedChart } from "@/lib/model";
 import { when } from "./Provenance";
 
+/** AAF has no room for commas, so they don’t count when looking for a chart that is already here. */
+const plainName = (c: SavedChart) => c.name.replace(/[,\s]+/g, " ").trim();
 /** Accepts only files this app wrote, and only charts that can be drawn. */
 export function readBackup(text: string): SavedChart[] {
   const j = JSON.parse(text);
@@ -16,21 +20,38 @@ export function readBackup(text: string): SavedChart[] {
     if (typeof c?.name !== "string" || !i || !/^\d{4}-\d\d-\d\d$/.test(i.date) || !/^\d\d:\d\d(:\d\d)?$/.test(i.time) || ![i.offset, i.lat, i.lon].every(num) || !Array.isArray(i.zodiac?.segments) || checkSegments(i.zodiac.segments) || !["tropical", "ayanamsha", "star"].includes(i.zodiac.fiducial?.kind)) throw new Error("chart");
     const z = i.zodiac, one = <T extends string>(v: any, l: readonly T[]) => l.includes(v) ? v as T : l[0];
     return { clientId: typeof c.clientId === "string" && c.clientId.length <= 64 ? c.clientId : newId(), name: c.name.slice(0, 200), place: String(c.place ?? "").slice(0, 300), zone: typeof c.zone === "string" ? c.zone : null, offsetSource: one(c.offsetSource, ["records", "typed"]), tags: Array.isArray(c.tags) ? c.tags.map(String) : [], notes: String(c.notes ?? ""), updatedAt: num(c.updatedAt) ? c.updatedAt : Date.now(),
-      input: { date: i.date, time: i.time, offset: i.offset, lat: i.lat, lon: i.lon, houses: one(i.houses, ["equal", "whole", "placidus"]), observer: one(i.observer, ["topocentric", "geocentric"]), nodes: one(i.nodes, ["true", "mean"]),
+      input: { date: i.date, time: i.time, offset: i.offset, lat: i.lat, lon: i.lon, houses: one(i.houses, Object.keys(HOUSES) as (keyof typeof HOUSES)[]), observer: one(i.observer, ["topocentric", "geocentric"]), nodes: one(i.nodes, ["true", "mean"]),
         zodiac: { id: String(z.id), name: String(z.name), version: num(z.version) ? z.version : 1, ...(z.note ? { note: String(z.note) } : {}), segments: z.segments.map((s: any) => ({ sign: s.sign, start: s.start })), fiducial: z.fiducial } } };
   });
 }
 export function LibraryPage() {
   const { ready, charts, deleted, settings, open, remove, restore, save, saveSettings, account } = useLibrary(), router = useRouter(), file = useRef<HTMLInputElement>(null);
-  const [find, setFind] = useState(""), [tag, setTag] = useState<string>(), [said, setSaid] = useState<string>();
+  const [find, setFind] = useState(""), [tag, setTag] = useState<string>(), [said, setSaid] = useState<string>(), [skipped, setSkipped] = useState<string[]>([]);
   if (!ready) return <p className="empty">Opening your charts.</p>;
   const tags = [...new Set(charts.flatMap((c) => c.tags))].sort(), f = find.trim().toLowerCase();
   const list = charts.filter((c) => (!tag || c.tags.includes(tag)) && (!f || [c.name, c.place, c.notes, c.input.date, ...c.tags].some((s) => s.toLowerCase().includes(f))));
+  const saveAs = (text: string, type: string, ext: string) => download(new Blob([text], { type }), `Charts ${new Date().toLocaleDateString("en-CA")}.${ext}`), count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+  const take = async (x: File) => {
+    setSkipped([]);
+    try {
+      const text = decode(await x.arrayBuffer());
+      if (/^\s*\{/.test(text)) {
+        const got = readBackup(text); got.forEach(save); const s = JSON.parse(text).settings;
+        const mine = Array.isArray(s?.zodiacs) ? s.zodiacs.filter((z: any) => z?.segments && z.fiducial && !checkSegments(z.segments) && !settings.zodiacs.some((o) => o.id === z.id)) : [];
+        if (mine.length) saveSettings({ ...settings, zodiacs: [...settings.zodiacs, ...mine] });
+        setSaid(`${count(got.length, "chart")}${mine.length ? ` and ${count(mine.length, "zodiac")}` : ""} restored.`); return;
+      }
+      const got = /^#A93:/im.test(text) ? fromAaf(text, settings) : fromCsv(text, settings), same = (a: SavedChart, b: SavedChart) => plainName(a) === plainName(b) && a.input.date === b.input.date && a.input.time === b.input.time, fresh = got.charts.filter((g) => !charts.some((c) => same(c, g)));
+      fresh.forEach(save); setSkipped(got.skipped);
+      setSaid(`${count(fresh.length, "chart")} added.${got.charts.length > fresh.length ? ` ${count(got.charts.length - fresh.length, "chart")} already here.` : ""}${got.skipped.length ? ` ${count(got.skipped.length, "record")} could not be read:` : ""}`);
+    } catch (e) { setSaid(e instanceof Error && e.message.startsWith("The file needs") ? `${e.message} Nothing was changed.` : "That file is not a backup from this app, or it is damaged. Nothing was changed."); }
+  };
   return <div className="page">
-    <div className="head"><div><h1 className="title">Library</h1><p>{account.state === "in" ? "Saved to your account and available wherever you sign in." : account.state === "off" ? "Saved in this browser. Accounts are not connected yet." : "Saved in this browser only. Sign in to keep your charts everywhere."}</p></div>
-      <div className="tools"><button className="btn dl" onClick={() => download(new Blob([JSON.stringify({ format: "astrology-backup", version: 1, charts, settings }, null, 2)], { type: "application/json" }), `Charts ${new Date().toLocaleDateString("en-CA")}.json`)}>Download everything</button><button className="btn" onClick={() => file.current?.click()}>Restore from a file</button>
-        <input ref={file} type="file" accept="application/json,.json" hidden onChange={async (e) => { const x = e.target.files?.[0]; e.target.value = ""; if (!x) return; try { const text = await x.text(), got = readBackup(text); got.forEach(save); const s = JSON.parse(text).settings; const mine = Array.isArray(s?.zodiacs) ? s.zodiacs.filter((z: any) => z?.segments && z.fiducial && !checkSegments(z.segments) && !settings.zodiacs.some((o) => o.id === z.id)) : []; if (mine.length) saveSettings({ ...settings, zodiacs: [...settings.zodiacs, ...mine] }); setSaid(`${got.length} ${got.length === 1 ? "chart" : "charts"}${mine.length ? ` and ${mine.length} ${mine.length === 1 ? "zodiac" : "zodiacs"}` : ""} restored.`); } catch { setSaid("That file is not a backup from this app, or it is damaged. Nothing was changed."); } }} /></div></div>
-    {said && <p className="notice" role="status">{said}</p>}
+    <div className="head"><div><h1 className="title">Library</h1><p>{account.state === "offline" ? "You are offline. Changes are kept here and saved to your account when you reconnect." : account.state === "in" ? "Saved to your account and available wherever you sign in." : account.state === "off" ? "Saved in this browser. Accounts are not connected yet." : "Saved in this browser only. Sign in to keep your charts everywhere."}</p></div>
+      <div className="tools"><button className="btn dl" onClick={() => saveAs(JSON.stringify({ format: "astrology-backup", version: 1, charts, settings }, null, 2), "application/json", "json")}>Download everything</button><button className="btn" onClick={() => file.current?.click()}>Add from a file</button>
+        <button className="btn dl" disabled={!charts.length} onClick={() => saveAs(toCsv(list), "text/csv", "csv")}>Export CSV</button><button className="btn dl" disabled={!charts.length} onClick={() => saveAs(toAaf(list), "text/plain", "aaf")}>Export AAF</button>
+        <input ref={file} type="file" accept=".json,.csv,.aaf,.txt,application/json,text/csv,text/plain" hidden onChange={(e) => { const x = e.target.files?.[0]; e.target.value = ""; if (x) void take(x); }} /></div></div>
+    {said && <div className="notice" role="status"><span>{said}</span>{skipped.length > 0 && <ul>{skipped.slice(0, 20).map((x, i) => <li key={i}>{x}</li>)}{skipped.length > 20 && <li>and {skipped.length - 20} more</li>}</ul>}</div>}
     <label className="field search">Search names, places, dates, tags and notes<input type="search" value={find} onChange={(e) => setFind(e.target.value)} /></label>
     {tags.length > 0 && <div className="steps">{tags.map((t) => <button key={t} className="btn" aria-pressed={t === tag} onClick={() => setTag(t === tag ? undefined : t)}>{t}</button>)}</div>}
     {list.length ? <table className="table"><thead><tr><th>Name</th><th>Born</th><th>Place</th><th>Tags</th><th><span className="sr">Actions</span></th></tr></thead><tbody>{list.map((c) => <tr key={c.clientId}><td><button className="linkbtn" onClick={() => { open(c.clientId); router.push("/"); }}><b>{c.name}</b></button></td><td>{when(c)}</td><td className="wrap">{c.place}</td><td className="wrap">{c.tags.join(", ")}</td><td className="n"><button className="btn quiet" aria-label={`Delete ${c.name}`} onClick={() => remove(c.clientId)}>Delete</button></td></tr>)}</tbody></table>

@@ -4,15 +4,15 @@ import { firstZodiac, newId, type SavedChart, type Settings } from "./model";
 import { formatOffset, parseOffset } from "./time";
 
 export type Read = { charts: SavedChart[]; skipped: string[] };
-type Raw = { name: string; date: string; /** Empty when it is not known. */ time: string; offset: number; lat: number; lon: number; place: string; tags?: string[]; notes?: string };
+export type Raw = { name: string; date: string; /** Empty when it is not known. */ time: string; offset: number; lat: number; lon: number; place: string; tags?: string[]; notes?: string };
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
-const chart = (r: Raw, s: Settings): SavedChart => {
+export const chart = (r: Raw, s: Settings): SavedChart => {
   const input: ChartInput = { date: r.date, time: r.time || "12:00", ...(r.time ? {} : { unknownTime: true as const }), offset: r.offset, lat: r.lat, lon: r.lon, zodiac: firstZodiac(s), houses: "equal", observer: "topocentric", nodes: "true" };
   return { clientId: newId(), name: r.name.slice(0, 200), place: r.place.slice(0, 300) || `${r.lat}, ${r.lon}`, zone: null, offsetSource: "typed", input, tags: r.tags ?? [], notes: r.notes ?? "", updatedAt: Date.now() };
 };
 /** Day number for a Gregorian date and time, used only to find the offset a file meant. */
 const dayNumber = (date: string, time: string) => { const [y, m, d] = date.split("-").map(Number), [h, mi, s = 0] = time.split(":").map(Number), t = new Date(Date.UTC(2000, m - 1, d, h, mi, s)); t.setUTCFullYear(y, m - 1, d); return t.getTime() / 86400e3 + 2440587.5; };
-function checked(r: Raw): Raw {
+export function checked(r: Raw): Raw {
   const [y, m, d] = r.date.split("-").map(Number), real = new Date(Date.UTC(2000, m - 1, d)); real.setUTCFullYear(y, m - 1, d);
   if (!(y >= 1200 && y < 2400) || real.getUTCMonth() !== m - 1 || real.getUTCDate() !== d) throw new Error("its date can’t be read");
   if (r.time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(r.time)) throw new Error("its time can’t be read");
@@ -55,7 +55,7 @@ export function fromAaf(text: string, settings: Settings): Read {
   return out;
 }
 
-const COLUMNS = ["name", "date", "time", "utc offset", "latitude", "longitude", "place", "tags", "notes"] as const;
+export const COLUMNS = ["name", "date", "time", "utc offset", "latitude", "longitude", "place", "tags", "notes"] as const;
 const OTHER: Record<string, (typeof COLUMNS)[number]> = { "birth date": "date", "birth time": "time", offset: "utc offset", "time zone": "utc offset", timezone: "utc offset", utc_offset: "utc offset", lat: "latitude", lon: "longitude", lng: "longitude", long: "longitude", city: "place", location: "place", birthplace: "place" };
 export function toCsv(charts: SavedChart[]) {
   // A leading apostrophe stops a spreadsheet from running a name that looks like a formula. Reading takes it off again.

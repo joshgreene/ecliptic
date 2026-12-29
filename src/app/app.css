@@ -92,3 +92,4 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{font:600 14px/20px var(-
 .s-rule,.s-cell{fill:none;stroke:var(--line);stroke-width:1}.s-orb{fill:var(--ink);text-anchor:middle;font-weight:600}.sheet .tension .g{stroke:var(--tension)}.sheet .ease .g{stroke:var(--ease)}
 @page sheet{size:A4 portrait;margin:10mm}@media print{.sheetbox{position:static;width:auto;height:auto;overflow:visible;page:sheet}.sheet{width:100%;max-height:275mm}}
 .own{display:block!important}.own legend{float:none!important}.own .field{width:fit-content}.owntable select{width:72px;padding-inline:6px}.owntable th,.owntable td{padding-inline:4px;white-space:nowrap}.setupform{align-items:end;flex-wrap:wrap}.setupform .field select,.setupform input{min-width:200px;width:auto}
+.importer{border:2px solid var(--line-strong);border-radius:var(--radius-sm);padding:16px;display:grid;gap:16px;min-width:0}.importer .field{width:min(220px,100%)}.importer .field select{width:100%}.faded{opacity:.6}

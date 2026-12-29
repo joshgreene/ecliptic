@@ -3,14 +3,15 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { checkSegments } from "@/engine/zodiac";
 import { download } from "@/lib/export";
-import { decode, fromAaf, fromCsv, toAaf, toCsv } from "@/lib/exchange";
+import { COLUMNS, decode, fromAaf, fromCsv, readTable, toAaf, toCsv } from "@/lib/exchange";
+import { readXlsx } from "@/lib/spreadsheet";
+import { ImportMatch, sameChart } from "./ImportMatch";
 import { useLibrary } from "@/lib/library";
 import { HOUSES } from "@/lib/names";
 import { newId, type SavedChart } from "@/lib/model";
 import { when } from "./Provenance";
 
 /** AAF has no room for commas, so they don’t count when looking for a chart that is already here. */
-const plainName = (c: SavedChart) => c.name.replace(/[,\s]+/g, " ").trim();
 /** Accepts only files this app wrote, and only charts that can be drawn. */
 export function readBackup(text: string): SavedChart[] {
   const j = JSON.parse(text);
@@ -26,7 +27,7 @@ export function readBackup(text: string): SavedChart[] {
 }
 export function LibraryPage() {
   const { ready, charts, deleted, settings, open, remove, restore, save, saveSettings, account } = useLibrary(), router = useRouter(), file = useRef<HTMLInputElement>(null);
-  const [find, setFind] = useState(""), [tag, setTag] = useState<string>(), [said, setSaid] = useState<string>(), [skipped, setSkipped] = useState<string[]>([]);
+  const [find, setFind] = useState(""), [tag, setTag] = useState<string>(), [said, setSaid] = useState<string>(), [skipped, setSkipped] = useState<string[]>([]), [table, setTable] = useState<{ name: string; rows: string[][] }>();
   if (!ready) return <p className="empty">Opening your charts.</p>;
   const tags = [...new Set(charts.flatMap((c) => c.tags))].sort(), f = find.trim().toLowerCase();
   const list = charts.filter((c) => (!tag || c.tags.includes(tag)) && (!f || [c.name, c.place, c.notes, c.input.date, ...c.tags].some((s) => s.toLowerCase().includes(f))));
@@ -34,7 +35,9 @@ export function LibraryPage() {
   const take = async (x: File) => {
     setSkipped([]);
     try {
-      const text = decode(await x.arrayBuffer());
+      const bytes = await x.arrayBuffer(); setTable(undefined); setSaid(undefined);
+      if (new Uint8Array(bytes.slice(0, 2)).join() === "80,75") { const rows = await readXlsx(bytes); if (rows.length) setTable({ name: x.name, rows }); else setSaid("That spreadsheet is empty."); return; }
+      const text = decode(bytes);
       if (/^\s*\{/.test(text)) {
         const got = readBackup(text); got.forEach(save); const s = JSON.parse(text).settings;
         const mine = Array.isArray(s?.zodiacs) ? s.zodiacs.filter((z: any) => z?.segments && z.fiducial && !checkSegments(z.segments) && !settings.zodiacs.some((o) => o.id === z.id)) : [];
@@ -42,17 +45,21 @@ export function LibraryPage() {
         if (mine.length || sets.length) saveSettings({ ...settings, zodiacs: [...settings.zodiacs, ...mine], ...(sets.length ? { setups: [...had, ...sets] } : {}) });
         setSaid(`${count(got.length, "chart")}${mine.length ? ` and ${count(mine.length, "zodiac")}` : ""} restored.`); return;
       }
-      const got = /^#A93:/im.test(text) ? fromAaf(text, settings) : fromCsv(text, settings), same = (a: SavedChart, b: SavedChart) => plainName(a) === plainName(b) && a.input.date === b.input.date && a.input.time === b.input.time, fresh = got.charts.filter((g) => !charts.some((c) => same(c, g)));
+      const aaf = /^#A93:/im.test(text), rows = aaf ? [] : readTable(text);
+      // Files from this app go straight in. Any other spreadsheet is matched by hand first.
+      if (!aaf && rows[0]?.map((h) => h.trim().toLowerCase()).join() !== COLUMNS.join()) { if (rows.length > 1 && rows[0].length > 1) { setTable({ name: x.name, rows }); return; } throw new Error("shape"); }
+      const got = aaf ? fromAaf(text, settings) : fromCsv(text, settings), fresh = got.charts.filter((g) => !charts.some((c) => sameChart(c, g)));
       fresh.forEach(save); setSkipped(got.skipped);
       setSaid(`${count(fresh.length, "chart")} added.${got.charts.length > fresh.length ? ` ${count(got.charts.length - fresh.length, "chart")} already here.` : ""}${got.skipped.length ? ` ${count(got.skipped.length, "record")} could not be read:` : ""}`);
-    } catch (e) { setSaid(e instanceof Error && e.message.startsWith("The file needs") ? `${e.message} Nothing was changed.` : "That file is not a backup from this app, or it is damaged. Nothing was changed."); }
+    } catch (e) { setSaid(e instanceof Error && e.message.startsWith("The file needs") ? `${e.message} Nothing was changed.` : "That file is not a backup from this app, a chart file or a spreadsheet, or it is damaged. Nothing was changed."); }
   };
   return <div className="page">
     <div className="head"><div><h1 className="title">Library</h1><p>{account.state === "offline" ? "You are offline. Changes are kept here and saved to your account when you reconnect." : account.state === "in" ? "Saved to your account and available wherever you sign in." : account.state === "off" ? "Saved in this browser. Accounts are not connected yet." : "Saved in this browser only. Sign in to keep your charts everywhere."}</p></div>
       <div className="tools"><button className="btn dl" onClick={() => saveAs(JSON.stringify({ format: "astrology-backup", version: 1, charts, settings }, null, 2), "application/json", "json")}>Download everything</button><button className="btn" onClick={() => file.current?.click()}>Add from a file</button>
         <button className="btn dl" disabled={!charts.length} onClick={() => saveAs(toCsv(list), "text/csv", "csv")}>Export CSV</button><button className="btn dl" disabled={!charts.length} onClick={() => saveAs(toAaf(list), "text/plain", "aaf")}>Export AAF</button>
-        <input ref={file} type="file" accept=".json,.csv,.aaf,.txt,application/json,text/csv,text/plain" hidden onChange={(e) => { const x = e.target.files?.[0]; e.target.value = ""; if (x) void take(x); }} /></div></div>
+        <input ref={file} type="file" accept=".json,.csv,.tsv,.xlsx,.aaf,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/json,text/csv,text/plain" hidden onChange={(e) => { const x = e.target.files?.[0]; e.target.value = ""; if (x) void take(x); }} /></div></div>
     {said && <div className="notice" role="status"><span>{said}</span>{skipped.length > 0 && <ul>{skipped.slice(0, 20).map((x, i) => <li key={i}>{x}</li>)}{skipped.length > 20 && <li>and {skipped.length - 20} more</li>}</ul>}</div>}
+    {table && <ImportMatch key={table.name + table.rows.length} name={table.name} table={table.rows} onDone={(s) => { setTable(undefined); if (s) { setSaid(s); setSkipped([]); } }} />}
     <label className="field search">Search names, places, dates, tags and notes<input type="search" value={find} onChange={(e) => setFind(e.target.value)} /></label>
     {tags.length > 0 && <div className="steps">{tags.map((t) => <button key={t} className="btn" aria-pressed={t === tag} onClick={() => setTag(t === tag ? undefined : t)}>{t}</button>)}</div>}
     {list.length ? <table className="table"><thead><tr><th>Name</th><th>Born</th><th>Place</th><th>Tags</th><th><span className="sr">Actions</span></th></tr></thead><tbody>{list.map((c) => <tr key={c.clientId}><td><button className="linkbtn" onClick={() => { open(c.clientId); router.push("/"); }}><b>{c.name}</b></button></td><td>{when(c)}</td><td className="wrap">{c.place}</td><td className="wrap">{c.tags.join(", ")}</td><td className="n"><button className="btn quiet" aria-label={`Delete ${c.name}`} onClick={() => remove(c.clientId)}>Delete</button></td></tr>)}</tbody></table>

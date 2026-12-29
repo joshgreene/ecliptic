@@ -68,7 +68,8 @@ function bars(m: Mover, q: TransitQuery, samples: Sample[], stations: Station[])
     }
     return { jd: at + dir * LIMIT, open: true };
   };
-  for (const { id: target, lon } of q.targets) for (const type of q.types) {
+  for (const { id: target, lon, only } of q.targets) for (const type of q.types) {
+    if (only && !only.includes(type)) continue;
     const angle = ANGLE[type];
     for (const at of angle % 180 ? [mod(lon + angle), mod(lon - angle)] : [mod(lon + angle)]) {
       const off = (s: Sample) => norm180(s.lon - at);

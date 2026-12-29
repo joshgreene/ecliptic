@@ -6,7 +6,7 @@ import { LibraryProvider, useLibrary } from "@/lib/library";
 import { KeepOffline } from "@/lib/offline";
 import { ChartForm } from "./ChartForm";
 
-const TABS = [["/", "Chart"], ["/transits", "Transits"], ["/returns", "Returns"], ["/people", "Two people"], ["/calendar", "Calendar"], ["/library", "Library"], ["/settings", "Settings"]] as const;
+const TABS = [["/", "Chart"], ["/transits", "Transits"], ["/returns", "Returns"], ["/people", "Two people"], ["/calendar", "Calendar"], ["/sky", "Sky"], ["/map", "Map"], ["/library", "Library"], ["/settings", "Settings"]] as const;
 function Bar() {
   const path = usePathname(), { account, problem, clearProblem } = useLibrary(), [adding, setAdding] = useState(false), [dark, setDark] = useState(false);
   useEffect(() => setDark(document.documentElement.dataset.theme === "dark"), []);

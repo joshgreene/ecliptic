@@ -9,7 +9,7 @@ export function KeepOffline() {
     (async () => {
       const reg = await navigator.serviceWorker.register("/sw.js"), engine = await ready;
       await navigator.serviceWorker.ready;
-      (navigator.serviceWorker.controller ?? reg.active)?.postMessage({ keep: ["/places.json", "/manifest.webmanifest", "/icon-192.png", ...engine, ...performance.getEntriesByType("resource").map((r) => r.name)] });
+      (navigator.serviceWorker.controller ?? reg.active)?.postMessage({ keep: ["/places.json", "/sky.json", "/world.json", "/manifest.webmanifest", "/icon-192.png", ...engine, ...performance.getEntriesByType("resource").map((r) => r.name)] });
     })().catch(() => {});
   }, []);
   return null;

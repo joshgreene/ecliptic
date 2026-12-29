@@ -17,7 +17,7 @@ const settings = { zodiacs: [ZODIACS[0]], aspects: DEFAULT_ASPECTS, transits: { 
 
 describe("accounts", () => {
   it("keeps every house system and timing choice", async () => {
-    const { ana } = start(), full = { ...settings, transits: { ...settings.transits, progressed: ["moon" as const, "asc" as const], arc: ["mc" as const], moon: ["phases" as const, "eclipses" as const, "voids" as const], rings: ["progressed" as const, "arc" as const] } };
+    const { ana } = start(), full = { ...settings, aspects: { ...settings.aspects, bodies: ["ceres" as const, "lilith" as const], stars: true }, transits: { ...settings.transits, progressed: ["moon" as const, "asc" as const], arc: ["mc" as const], moon: ["phases" as const, "eclipses" as const, "voids" as const], rings: ["progressed" as const, "arc" as const] } };
     await ana.mutation(api.settings.save, { settings: full }); expect(await ana.query(api.settings.get, {})).toEqual(full);
     for (const houses of Object.keys(HOUSES) as (keyof typeof HOUSES)[]) await ana.mutation(api.charts.save, { chart: { ...chart(houses), input: { ...chart().input, houses } } });
     expect((await ana.query(api.charts.list, {})).length).toBe(11);

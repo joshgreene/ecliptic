@@ -38,6 +38,13 @@ export const GLYPHS = {
   "semisquare": "M18 4L5 19h15",
   "sesquisquare": "M4 4h12v12H4zM16 11l-7 10h11",
   "parallel": "M9 4L6 20M18 4l-3 16",
-  "contraparallel": "M10 4L7 20M17 4l-3 16M4 9.5h16M4 15h16"
+  "contraparallel": "M10 4L7 20M17 4l-3 16M4 9.5h16M4 15h16",
+  "ceres": "M8 5.5a5.5 5.5 0 1 1 4 9.5M12 13v9M8.5 18.5h7",
+  "pallas": "M12 2.5l5 5.5-5 5.5-5-5.5zM12 13.5V22M8 18h8",
+  "juno": "M12 2v20M6.5 7.5h11M8 3.8l8 7.4M16 3.8l-8 7.4M8.5 18h7",
+  "vesta": "M4 11.5h16M6 11.5l2.5 9.5h7l2.5-9.5M12 8.5c-2.6-1.9.4-3.4 0-6 2.6 1.6 3 4.4 0 6z",
+  "pholus": "M12 2.5v11M12 8.5c3 0 4.5-1.9 4.5-5M8 17.5a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z",
+  "lilith": "M9 2.8a5.8 5.8 0 1 1 0 11.2 7.6 7.6 0 0 0 0-11.2zM12 14.3V22M8.5 18.5h7",
+  "star": "M12 3l2.1 6.3h6.6l-5.3 3.9 2 6.3-5.4-3.9-5.4 3.9 2-6.3-5.3-3.9h6.6z",
 } as const;
 export type GlyphId = keyof typeof GLYPHS;

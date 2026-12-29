@@ -2,6 +2,7 @@
 import initSwe3 from "swe3wasm";
 import { chartAt, computeChart, julianDay } from "./chart";
 import { Progression } from "./progress";
+import { skyAt, spots, type SkyResult, type Spot } from "./space";
 import { Sky, type Swe } from "./swe";
 import { findReturns, moonEvents, pair, profection, type Pair } from "./timing";
 import { findTransits } from "./transits";
@@ -18,6 +19,8 @@ export type Jobs = {
   moon: [{ zodiac: Zodiac; from: number; to: number; phases?: boolean; eclipses?: boolean; voids?: boolean }, MoonResult];
   life: [{ input: ChartInput; at: number; aspects: AspectSet; progressed: PointId[]; arc: PointId[] }, { progressed: Point[]; arc: Point[]; age: number; house: number; sign: string; monthHouse: number }];
   returns: [{ input: ChartInput; body: BodyId; from: number; to: number; place: Place }, { returns: Return[]; lon: number }];
+  sky: [{ jd: number; input: ChartInput; bodies: BodyId[]; day: number }, SkyResult];
+  spots: [{ input: ChartInput; bodies: BodyId[]; stars: boolean }, { spots: Spot[]; gst: number; jd: number }];
   pair: [{ one: ChartInput; two: ChartInput; aspects: AspectSet }, Pair];
 };
 export type Job = { [K in keyof Jobs]: { kind: K } & Jobs[K][0] }[keyof Jobs];
@@ -39,6 +42,8 @@ function work(swe: Swe, job: Job): unknown {
       const birth = julianDay(swe, job.input.date, job.input.time, job.input.offset), lon = skyOf(swe, job.input).body(job.body, birth).lon;
       return { returns: findReturns(skyOf(swe, { ...job.input, ...job.place }), job.body, lon, Math.max(job.from, birth + 5), job.to), lon };
     }
+    case "sky": return skyAt(swe, job.jd, job.input, job.bodies, job.day);
+    case "spots": { const jd = julianDay(swe, job.input.date, job.input.time, job.input.offset); return { jd, ...spots(swe, jd, job.input, job.bodies, job.stars) }; }
     case "pair": return pair(swe, job.one, job.two, job.aspects);
   }
 }

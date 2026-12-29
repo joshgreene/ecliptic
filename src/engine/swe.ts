@@ -3,7 +3,7 @@ import type { BodyId, NodeType, Observer, Zodiac } from "./types";
 import { mod } from "./zodiac";
 
 export type Swe = Swe3;
-export const BODY: Record<Exclude<BodyId, "node" | "southnode">, number> = { sun: 0, moon: 1, mercury: 2, venus: 3, mars: 4, jupiter: 5, saturn: 6, uranus: 7, neptune: 8, pluto: 9, chiron: 15 };
+export const BODY: Record<Exclude<BodyId, "node" | "southnode">, number> = { sun: 0, moon: 1, mercury: 2, venus: 3, mars: 4, jupiter: 5, saturn: 6, uranus: 7, neptune: 8, pluto: 9, chiron: 15, pholus: 16, ceres: 17, pallas: 18, juno: 19, vesta: 20, lilith: 12 };
 
 /** One observer and zodiac, with the longitude of zero remembered per moment. Create one per calculation. */
 export class Sky {
@@ -43,6 +43,10 @@ export class Sky {
     const e = this.raw(id, jd, this.flags), q = this.raw(id, jd, this.flags | this.swe.SEFLG_EQUATORIAL);
     return { lon: mod(e[0] - this.zero(jd)), speed: e[3], decl: q[1] };
   }
+  /** Right ascension and declination of the date. */
+  equator(id: BodyId, jd: number) { return this.raw(id, jd, this.flags | this.swe.SEFLG_EQUATORIAL); }
+  number(id: BodyId) { return id === "node" || id === "southnode" ? undefined : BODY[id]; }
+  star(name: string, jd: number, equatorial = false) { return this.check(this.swe.fixstar2_ut(name, jd, this.swe.SEFLG_SWIEPH | (equatorial ? this.swe.SEFLG_EQUATORIAL : 0))).xx; }
   /** Longitude and speed only, for searches. Nodes are taken from the Earth's centre, which removes a daily wobble. */
   motion(id: BodyId, jd: number) {
     const node = id === "node" || id === "southnode";

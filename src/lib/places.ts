@@ -17,3 +17,9 @@ export async function searchPlaces(text: string): Promise<Place[]> {
   }
   return out;
 }
+/** The closest town in the list, with its distance. */
+export async function nearestPlace(lat: number, lon: number) {
+  const names = new Intl.DisplayNames(["en"], { type: "region" }), k = Math.cos(lat * Math.PI / 180); let best: Row | undefined, d = Infinity;
+  for (const { row } of await load()) { const y = row[3] - lat; let x = Math.abs(row[4] - lon); if (x > 180) x = 360 - x; const q = y * y + x * x * k * k; if (q < d) { d = q; best = row; } }
+  return best && { label: [best[0], best[1] && best[2] !== "GB" ? best[1] : "", names.of(best[2]) ?? best[2]].filter(Boolean).join(", "), km: Math.sqrt(d) * 111.195 };
+}

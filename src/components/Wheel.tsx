@@ -68,7 +68,10 @@ export function Wheel({ chart, segments, title, selected, onSelect, rings, skyOr
     const room = (q: { x: number; y: number }) => Math.min(...placed.map((o) => Math.hypot(o.x - q.x, o.y - q.y)), 99);
     placed.push({ ...(at.find((q) => room(q) > 14) ?? at.reduce((m, q) => room(q) > room(m) ? q : m)), id: l.type, nature: NATURE[l.type], on: l.on, key: l.key });
   }
-  const M = sky ? 0 : 40;
+  // Stars sit on the inner edge of the signs. Only those within a degree of something in the chart are named, outside the house cusps.
+  const stars = sky ? [] : (chart.stars ?? []).map((s) => ({ s, met: chart.points.some((p) => separation(p.lon, s.lon) <= 1) })), named = stars.filter((x) => x.met).map((x) => ({ p: { ...x.s, id: "sun" as PointId, retro: false }, name: POINT[x.s.id], x: x.s.lon })).sort((a, b) => a.x - b.x);
+  for (let k = 0; k < 40; k++) for (let i = 0; i < named.length; i++) { const u = named[i], v = named[(i + 1) % named.length]; if (u === v) break; let d = mod(v.x - u.x); if (d > 270) d -= 360; if (d < 2.4) { u.x -= (2.4 - d) / 2; v.x += (2.4 - d) / 2; } }
+  const M = sky ? 0 : named.length ? 112 : 40;
 
   return (
     <svg id={id} className={sky ? "wheel" : "wheel full"} viewBox={`${-M} ${-M} ${2 * C + 2 * M} ${2 * C + 2 * M}`} role="group" aria-label={`Chart wheel, ${title}`}>
@@ -77,6 +80,8 @@ export function Wheel({ chart, segments, title, selected, onSelect, rings, skyOr
         return <g key={s.sign}><title>{cap(s.sign)}</title><path className={`seg ${ELEMENT[s.sign]}`} d={`M${P(s.start, R)}A${R} ${R} 0 ${big} 0 ${P(e, R)}L${P(e, S)}A${S} ${S} 0 ${big} 1 ${P(s.start, S)}z`} /><GlyphAt id={s.sign} x={m[0]} y={m[1]} size={w < 10 ? 20 : 27} halo={false} /></g>;
       })}
       <path className="tick" d={ticks} />
+      {stars.map(({ s, met }) => { const [x, y] = pt(s.lon, S), q = place(s.lon, segments), t = `${POINT[s.id]}, ${q.deg}° ${q.min}′ ${cap(q.sign)}`; return <g key={s.id} className={met ? "fixstar met" : "fixstar"}><title>{t}</title><circle cx={x} cy={y} r={met ? 5 : 3} /></g>; })}
+      {named.map((n) => { const [x, y] = pt(n.x, R + 46), a = 180 - mod(n.x - asc), t = mod(a), flip = t > 90 && t < 270; return <g key={n.name} className="starname"><path className="lead" d={`M${P(n.p.lon, R)}L${P(n.p.lon, R + 6)}L${P(n.x, R + 42)}`} /><text transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(flip ? t + 180 : t).toFixed(1)})`} style={{ textAnchor: flip ? "end" : "start" }} dy={4}>{n.name}</text></g>; })}
       {chart.cusps.map((c, i) => { const w = mod(chart.cusps[(i + 1) % chart.cusps.length] - c), mid = c + w / 2, n = pt(mid + ([lon.mc, lon.ic].some((l) => separation(l, mid) < 5) ? w / 4 : 0), A + 12); return <g key={i}>{(sky || ![lon.asc, lon.ds, lon.mc, lon.ic].some((l) => separation(l, c) < 0.5)) && <path className="house" d={line(c, N - (sky ? 0 : 11), A)} />}<text className="hn" x={n[0]} y={n[1] + 5}>{i + 1}</text></g>; })}
       <path className="axis" d={broken(lon.asc) + (sky ? line(lon.ds, N, A) : broken(lon.ds))} />
       <path className={twelve ? "axis thin" : "axis"} d={broken(lon.mc) + (sky ? line(lon.ic, N, A) : broken(lon.ic))} />

@@ -16,11 +16,11 @@ export const chartFields = {
   tags: v.array(v.string()), notes: v.string(), updatedAt: v.number(),
 };
 const aspect = v.union(...(["conjunction", "semisextile", "semisquare", "sextile", "square", "trine", "sesquisquare", "quincunx", "opposition"] as const).map((s) => v.literal(s)));
-const BODIES = ["sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto", "chiron", "node", "southnode"] as const;
+const BODIES = ["sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto", "chiron", "node", "southnode", "ceres", "pallas", "juno", "vesta", "pholus", "lilith"] as const;
 const body = v.union(...BODIES.map((s) => v.literal(s))), point = v.union(...[...BODIES, "asc", "ds", "mc", "ic"].map((s) => v.literal(s as (typeof BODIES)[number] | "asc" | "ds" | "mc" | "ic")));
 export const settingsFields = {
   zodiacs: v.array(zodiac), newCharts: v.optional(v.string()),
-  aspects: v.object({ rules: v.array(v.object({ id: aspect, angle: v.number(), orb: v.number(), on: v.boolean() })), nodeOrb: v.number(), declinationOrb: v.number() }),
+  aspects: v.object({ rules: v.array(v.object({ id: aspect, angle: v.number(), orb: v.number(), on: v.boolean() })), nodeOrb: v.number(), declinationOrb: v.number(), bodies: v.optional(v.array(body)), stars: v.optional(v.boolean()) }),
   transits: v.object({ bodies: v.array(body), types: v.array(aspect), orb: v.number(),
     progressed: v.optional(v.array(point)), arc: v.optional(v.array(point)), moon: v.optional(v.array(v.union(v.literal("phases"), v.literal("eclipses"), v.literal("voids")))), rings: v.optional(v.array(v.union(v.literal("progressed"), v.literal("arc")))) }),
 };

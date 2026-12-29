@@ -1,14 +1,15 @@
 "use client";
 import type { GlyphId } from "@/brand/glyphs";
-import { ANGLE, NATURE } from "@/engine/aspects";
+import { ANGLE, NATURE, separation } from "@/engine/aspects";
 import { houseOf } from "@/engine/chart";
-import type { Chart, CrossAspect, PointId, Segment } from "@/engine/types";
+import type { Chart, CrossAspect, PointId, Segment, TargetId } from "@/engine/types";
+import { isStar } from "@/engine/stars";
 import { nearBoundary, place } from "@/engine/zodiac";
 import { ASPECT, POINT, SHORT, cap, degMin } from "@/lib/names";
 import { Glyph } from "./Glyph";
 
-export const PointMark = ({ id }: { id: PointId }) => SHORT[id] ? <span className="axmark" aria-hidden="true">{SHORT[id]}</span> : <Glyph id={id as GlyphId} />;
-const Name = ({ id }: { id: PointId }) => <span className="named"><PointMark id={id} />{POINT[id]}</span>;
+export const PointMark = ({ id }: { id: TargetId }) => isStar(id) ? <Glyph id="star" /> : SHORT[id] ? <span className="axmark" aria-hidden="true">{SHORT[id]}</span> : <Glyph id={id as GlyphId} />;
+const Name = ({ id }: { id: TargetId }) => <span className="named"><PointMark id={id} />{POINT[id]}</span>;
 
 export function Positions({ chart, segments, selected, onSelect }: { chart: Chart; segments: Segment[]; selected?: PointId; onSelect: (id?: PointId) => void }) {
   return <table className="table"><thead><tr><th>Point</th><th className="n">Position</th><th>Sign</th><th className="n">House</th></tr></thead><tbody>
@@ -50,4 +51,9 @@ export function Between({ list, a, b, selected }: { list: CrossAspect[]; a: stri
   const shown = list.filter((x) => !["ds", "ic", "southnode"].includes(x.a) && !["ds", "ic", "southnode"].includes(x.b) && (!selected || x.a === selected));
   if (!shown.length) return <p className="empty">No aspects within the current orbs.</p>;
   return <table className="table"><thead><tr><th>{a}</th><th>Aspect</th><th>{b}</th><th className="n">Orb</th></tr></thead><tbody>{shown.map((x) => <tr key={`${x.a}${x.b}${x.type}`}><td><Name id={x.a} /></td><td><span className="named"><Glyph id={x.type} className={NATURE[x.type]} />{ASPECT[x.type]}</span></td><td><Name id={x.b} /></td><td className="n"><b>{degMin(x.orb)}</b></td></tr>)}</tbody></table>;
+}
+/** Fixed stars, with any point of the chart within a degree. */
+export function Stars({ chart, segments }: { chart: Chart; segments: Segment[] }) {
+  const rows = (chart.stars ?? []).map((s) => ({ s, with: chart.points.map((p) => ({ p, orb: separation(p.lon, s.lon) })).filter((x) => x.orb <= 1).sort((a, b) => a.orb - b.orb) })).sort((a, b) => +!!b.with.length - +!!a.with.length || a.s.lon - b.s.lon);
+  return <table className="table"><thead><tr><th>Star</th><th className="n">Position</th><th>Sign</th><th>With, within 1°</th></tr></thead><tbody>{rows.map(({ s, with: near }) => { const q = place(s.lon, segments); return <tr key={s.id}><td><Name id={s.id} /></td><td className="n"><b>{q.deg}°</b> {String(q.min).padStart(2, "0")}′</td><td><span className="named"><Glyph id={q.sign} size={20} />{cap(q.sign)}</span></td><td className="wrap">{near.map((x) => `${POINT[x.p.id]} ${degMin(x.orb)}`).join(", ")}</td></tr>; })}</tbody></table>;
 }

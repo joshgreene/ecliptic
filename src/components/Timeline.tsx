@@ -12,7 +12,7 @@ type Row = { key: string; layer: TransitBar["layer"]; body: TransitBar["body"]; 
 export const day = (jd: number, long = false) => new Intl.DateTimeFormat("en-GB", long ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" }).format(jdToMs(jd));
 export const moment = (jd: number) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(jdToMs(jd));
 
-const brief = (id: TransitBar["body"]) => id === "asc" ? "Asc" : id === "mc" ? "MC" : POINT[id];
+const brief = (id: TransitBar["target"]) => id === "asc" ? "Asc" : id === "mc" ? "MC" : POINT[id];
 function axis(from: number, to: number, width: number) {
   const a = new Date(jdToMs(from)), end = jdToMs(to), days = to - from, out: { ms: number; text: string; year: boolean }[] = [];
   if (days <= 70) { // weeks

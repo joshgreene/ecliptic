@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import initSwe3 from "swe3wasm";
+import { contacts, type Contact } from "./adjust";
 import { chartAt, computeChart, julianDay } from "./chart";
 import { Progression } from "./progress";
 import { skyAt, spots, type SkyResult, type Spot } from "./space";
@@ -21,6 +22,7 @@ export type Jobs = {
   returns: [{ input: ChartInput; body: BodyId; from: number; to: number; place: Place }, { returns: Return[]; lon: number }];
   sky: [{ jd: number; input: ChartInput; bodies: BodyId[]; day: number }, SkyResult];
   spots: [{ input: ChartInput; bodies: BodyId[]; stars: boolean }, { spots: Spot[]; gst: number; jd: number }];
+  contacts: [{ input: ChartInput; aspects: AspectSet; days: number[] }, Contact[][]];
   pair: [{ one: ChartInput; two: ChartInput; aspects: AspectSet }, Pair];
 };
 export type Job = { [K in keyof Jobs]: { kind: K } & Jobs[K][0] }[keyof Jobs];
@@ -44,6 +46,7 @@ function work(swe: Swe, job: Job): unknown {
     }
     case "sky": return skyAt(swe, job.jd, job.input, job.bodies, job.day);
     case "spots": { const jd = julianDay(swe, job.input.date, job.input.time, job.input.offset); return { jd, ...spots(swe, jd, job.input, job.bodies, job.stars) }; }
+    case "contacts": return contacts(swe, job.input, job.aspects, job.days);
     case "pair": return pair(swe, job.one, job.two, job.aspects);
   }
 }

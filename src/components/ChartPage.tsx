@@ -11,15 +11,18 @@ import { EXTRA } from "@/engine/chart";
 import { HOUSES, POINT } from "@/lib/names";
 import { useShared } from "@/lib/shared";
 import { ChartForm } from "./ChartForm";
+import { ClientFile } from "./ClientFile";
+import { Lots } from "./Lots";
+import { ShareLink } from "./ShareLink";
 import { Provenance, when } from "./Provenance";
 import { AspectGrid, Aspects, Declination, PointMark, Positions, Stars } from "./Tables";
 import { Sheet } from "./Sheet";
 import { Wheel } from "./Wheel";
 
-const VIEWS = ["Positions", "Aspects", "Grid", "Declination", "Stars", "Notes"] as const;
+const VIEWS = ["Positions", "Aspects", "Grid", "Declination", "Stars", "Lots", "Notes", "Readings"] as const;
 export function ChartPage() {
   const { ready, current: c, settings, save, saveSettings } = useLibrary(), extra = settings.aspects.bodies ?? [], shared = useShared(), router = useRouter();
-  const [view, setView] = useState<(typeof VIEWS)[number]>("Positions"), [selected, select] = useState<PointId>(), [editing, setEditing] = useState(false), [problem, setProblem] = useState<string>();
+  const [view, setView] = useState<(typeof VIEWS)[number]>("Positions"), [selected, select] = useState<PointId>(), [editing, setEditing] = useState(false), [sharing, setSharing] = useState(false), [problem, setProblem] = useState<string>();
   const { data, error } = useJob(ready ? { kind: "chart", input: c.input, aspects: settings.aspects } : null);
   useEffect(() => select(undefined), [c.clientId]);
   const segs = c.input.zodiac.segments, all = [...ZODIACS, ...settings.zodiacs], newest = all.find((z) => z.id === c.input.zodiac.id);
@@ -28,8 +31,8 @@ export function ChartPage() {
   const image = (id: string, name: string, size: number, margin: number) => { const svg = document.querySelector<SVGSVGElement>(id); if (svg) savePng(svg, name, size, margin).catch(() => setProblem("The image could not be saved. Try Print or save PDF.")); };
   return <div className="page chartpage">
     <div className="head noprint"><div><h1 className="title">{c.name}</h1><p>{when(c)}, {c.place}</p></div>
-      <div className="tools noprint"><button className="btn" onClick={() => setEditing(true)}>Edit</button><Link className="btn" href="/present">Present</Link><Link className="btn" href="/compare">Compare zodiacs</Link><button className="btn dl" onClick={() => window.print()}>Print or save PDF</button>
-        <button className="btn dl" disabled={!data} onClick={() => image("#sheet", c.name, 2480, 0.035)}>Save page as image</button><button className="btn dl" disabled={!data} onClick={() => image("#natal", `${c.name}, wheel`, 2000, 0)}>Save wheel only</button></div></div>
+      <div className="tools noprint"><button className="btn" onClick={() => setEditing(true)}>Edit</button><Link className="btn" href="/present">Present</Link><Link className="btn" href="/adjust">Adjust time</Link><Link className="btn" href="/compare">Compare zodiacs</Link><button className="btn dl" onClick={() => window.print()}>Print or save PDF</button>
+        <button className="btn dl" disabled={!data} onClick={() => image("#sheet", c.name, 2480, 0.035)}>Save page as image</button><button className="btn dl" disabled={!data} onClick={() => image("#natal", `${c.name}, wheel`, 2000, 0)}>Save wheel only</button>{shared && <button className="btn" onClick={() => setSharing(true)}>Client link</button>}</div></div>
     {data && <div className="sheetbox"><Sheet chart={c} data={data} segments={segs} /></div>}
     <div className="options noprint">
       <label className="field">Zodiac<select value={c.input.zodiac.id} onChange={(e) => e.target.value === "more" ? router.push("/zodiacs") : set({ zodiac: all.find((z) => z.id === e.target.value)! })}>
@@ -47,15 +50,18 @@ export function ChartPage() {
     {data ? <div className="split noprint">
       <div className="wheelbox"><Wheel id="natal" chart={data} segments={segs} title={c.name} selected={selected} onSelect={select} /></div>
       <div className="side">
-        <div className="tabs noprint" role="tablist">{VIEWS.filter((v) => v !== "Stars" || data.stars).map((v) => <button key={v} role="tab" aria-selected={v === view} onClick={() => setView(v)}>{v}</button>)}</div>
+        <div className="tabs noprint" role="tablist">{VIEWS.filter((v) => v !== "Stars" || data.stars).map((v) => <button key={v} role="tab" aria-selected={v === view} onClick={() => setView(v)}>{v === "Lots" ? "Lots and dignities" : v}</button>)}</div>
         {view === "Positions" && <section><Positions chart={data} segments={segs} selected={selected} onSelect={select} /></section>}
         {view === "Aspects" && <section><Aspects chart={data} selected={selected} /></section>}
         {view === "Declination" && <section><Declination chart={data} selected={selected} /></section>}
         {view === "Stars" && data.stars && <section><Stars chart={data} segments={segs} /></section>}
+        {view === "Lots" && <Lots chart={data} segments={segs} />}
+        {view === "Readings" && <ClientFile key={c.clientId} />}
         {view === "Notes" && <Notes key={c.clientId} />}
         {view === "Grid" && <section className="gridbox"><AspectGrid chart={data} /></section>}
       </div></div> : !error && <p className="empty">Working out the chart.</p>}
     <div className="noprint"><Provenance chart={c} /></div>
+    {sharing && <ShareLink onClose={() => setSharing(false)} />}
     {editing && <ChartForm chart={c} onClose={() => setEditing(false)} />}
   </div>;
 }

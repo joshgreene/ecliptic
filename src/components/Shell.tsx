@@ -11,8 +11,8 @@ function Bar() {
   const path = usePathname(), { account, problem, clearProblem } = useLibrary(), [adding, setAdding] = useState(false), [dark, setDark] = useState(false);
   useEffect(() => setDark(document.documentElement.dataset.theme === "dark"), []);
   const flip = () => { const t = dark ? "light" : "dark"; document.documentElement.dataset.theme = t; try { localStorage.setItem("astro.theme", t); } catch {} setDark(!dark); };
-  // A presentation shows the chart and nothing else.
-  if (path === "/present") return null;
+  // A presentation, or a client’s page, shows the chart and nothing else.
+  if (path === "/present" || path === "/shared") return null;
   return <>
     <header className="bar noprint">
       <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><path d="M34.92 8.18A24 24 0 0 1 29.08 55.82M23.40 54.41A24 24 0 0 1 12.83 17.56M16.90 13.35A24 24 0 0 1 29.08 8.18" fill="none" stroke="var(--ink)" strokeWidth="9" /><circle cx="32" cy="32" r="9.5" fill="var(--sun)" /></svg>

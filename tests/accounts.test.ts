@@ -66,6 +66,27 @@ describe("accounts", () => {
       vi.advanceTimersByTime(2 * 86400e3); await t.mutation(internal.charts.purge, {}); expect(await ana.query(api.charts.deleted, {})).toHaveLength(0);
     } finally { vi.useRealTimers(); }
   });
+  it("keeps the client file, and lets it be emptied again", async () => {
+    const { ana } = start(), file = { readings: [{ id: "r1", date: "2026-01-02", title: "First", notes: "Private" }], followUp: { date: "2026-02-03", what: "Call" }, events: [{ id: "e", date: "2010-05-06", what: "Moved" }], adjustedFrom: { date: "2027-01-01", time: "" } };
+    await ana.mutation(api.charts.save, { chart: { ...chart(), ...file } }); expect((await ana.query(api.charts.list, {}))[0]).toMatchObject(file);
+    await ana.mutation(api.charts.save, { chart: chart("c1", "Invented", 2) }); expect(await ana.query(api.charts.list, {})).toEqual([chart("c1", "Invented", 2)]);
+    await expect(ana.mutation(api.charts.save, { chart: { ...chart("c1", "Invented", 3), followUp: { date: "soon", what: "" } } })).rejects.toThrow("valid date");
+  });
+  it("a client link shows only what was chosen, and only while it is on", async () => {
+    const { t, ana, ben } = start(), token = "a".repeat(32), link = { clientId: "c1", token, title: "For you", words: "Hello", readings: ["r1", "not-there"] }, look = () => t.query(api.shares.view, { token });
+    await ana.mutation(api.charts.save, { chart: { ...chart("c1", "Private label"), notes: "Secret note", tags: ["secret-tag"], readings: [{ id: "r1", date: "2026-01-02", title: "First", notes: "Chosen" }, { id: "r2", date: "2026-01-03", title: "Other", notes: "Secret reading" }], followUp: { date: "2026-02-03", what: "Secret plan" }, events: [{ id: "e", date: "2010-05-06", what: "Secret event" }] } });
+    for (const f of [() => t.mutation(api.shares.save, link), () => t.mutation(api.shares.stop, { clientId: "c1" }), () => t.query(api.shares.list, {})]) await expect(f()).rejects.toThrow("Sign in");
+    await expect(ben.mutation(api.shares.save, link)).rejects.toThrow("isn’t in your account"); await expect(ana.mutation(api.shares.save, { ...link, token: "short" })).rejects.toThrow("code");
+    expect(await look()).toBeNull(); await ana.mutation(api.shares.save, link);
+    const seen = (await look())!; expect(Object.keys(seen).sort()).toEqual(["chart", "readings", "title", "updatedAt", "words"]); expect(Object.keys(seen.chart).sort()).toEqual(["input", "offsetSource", "place", "zone"]); expect(seen.readings).toEqual([{ date: "2026-01-02", title: "First", notes: "Chosen" }]); expect(JSON.stringify(seen)).not.toMatch(/secret|private label|"ana"/i);
+    // Someone else can't take over the code, see the link, or switch it off.
+    await ben.mutation(api.charts.save, { chart: chart("c1", "Ben's") }); await expect(ben.mutation(api.shares.save, link)).rejects.toThrow("code"); await ben.mutation(api.shares.stop, { clientId: "c1" }); expect(await ben.query(api.shares.list, {})).toEqual([]); expect(await look()).not.toBeNull();
+    // Later edits stay private until the page is updated.
+    await ana.mutation(api.charts.save, { chart: chart("c1", "Changed", 9) }); expect((await look())!.readings).toHaveLength(1); await ana.mutation(api.shares.save, { ...link, words: "New" }); expect(await look()).toMatchObject({ words: "New", readings: [] });
+    await ana.mutation(api.charts.remove, { clientId: "c1" }); expect(await look()).toBeNull(); await ana.mutation(api.charts.restore, { clientId: "c1" }); expect(await look()).not.toBeNull();
+    await ana.mutation(api.shares.stop, { clientId: "c1" }); expect(await look()).toBeNull();
+    await ana.mutation(api.shares.save, link); await ana.mutation(api.account.erase, {}); expect(await t.run((ctx) => ctx.db.query("shares").collect())).toEqual([]);
+  });
   it("shows shared zodiacs to everyone, and only lets their owner change them", async () => {
     const { t, ana, ben } = start(), z = { ...ZODIACS[0], id: "z1", name: "Ana's signs" };
     await expect(t.mutation(api.zodiacs.publish, { zodiac: z, by: "" })).rejects.toThrow("Sign in");

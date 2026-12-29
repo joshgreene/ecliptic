@@ -14,6 +14,7 @@ import type * as crons from "../crons.js";
 import type * as model from "../model.js";
 import type * as owned from "../owned.js";
 import type * as settings from "../settings.js";
+import type * as shares from "../shares.js";
 import type * as zodiacs from "../zodiacs.js";
 
 import type {
@@ -29,6 +30,7 @@ declare const fullApi: ApiFromModules<{
   model: typeof model;
   owned: typeof owned;
   settings: typeof settings;
+  shares: typeof shares;
   zodiacs: typeof zodiacs;
 }>;
 

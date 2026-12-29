@@ -11,12 +11,13 @@ import { ComparePage } from "@/components/ComparePage";
 import { CalendarPage } from "@/components/CalendarPage";
 import { SkyPage } from "@/components/SkyPage";
 import { MapPage } from "@/components/MapPage";
+import { AdjustPage } from "@/components/AdjustPage";
 import { PresentPage } from "@/components/PresentPage";
 import { SharedProvider } from "./shared-demo";
 import { usePathname } from "./shims";
 import "@/brand/tokens.css";
 import "@/app/app.css";
 import "./preview.css";
-const PAGES: Record<string, () => React.ReactNode> = { "/": ChartPage, "/transits": TransitsPage, "/library": LibraryPage, "/settings": SettingsPage, "/zodiacs": ZodiacsPage, "/returns": ReturnsPage, "/people": PeoplePage, "/compare": ComparePage, "/calendar": CalendarPage, "/sky": SkyPage, "/map": MapPage, "/present": PresentPage };
+const PAGES: Record<string, () => React.ReactNode> = { "/": ChartPage, "/transits": TransitsPage, "/library": LibraryPage, "/settings": SettingsPage, "/zodiacs": ZodiacsPage, "/returns": ReturnsPage, "/people": PeoplePage, "/compare": ComparePage, "/calendar": CalendarPage, "/sky": SkyPage, "/map": MapPage, "/present": PresentPage, "/adjust": AdjustPage };
 function App() { const Page = PAGES[usePathname()]; return <><p className="previewbar">Preview. Charts you make stay in this browser. PDF, image and file downloads work only in the full app.</p><SharedProvider><Shell><Page /></Shell></SharedProvider></>; }
 createRoot(document.getElementById("root")!).render(<App />);

@@ -33,7 +33,8 @@ export function ChartForm({ chart, onClose }: { chart?: SavedChart; onClose: () 
     if (wrong) return;
     const input: ChartInput = { zodiac: firstZodiac(lib.settings), houses: "equal", observer: "topocentric", nodes: "true", ...chart?.input, date, time: clock, offset: offset!, lat: la!, lon: lo! };
     if (unknown) input.unknownTime = true; else delete input.unknownTime;
-    const c: SavedChart = { clientId: chart?.clientId ?? newId(), name: name.trim(), place: place.trim() || `${la}, ${lo}`, zone, offsetSource: override ? "typed" : "records", input, tags: chart?.tags ?? [], notes: chart?.notes ?? "", updatedAt: Date.now() };
+    const { adjustedFrom, ...rest } = chart ?? {} as Partial<SavedChart>, same = chart?.input.date === date && chart.input.time === clock && !!chart.input.unknownTime === unknown;
+    const c: SavedChart = { ...rest, ...(adjustedFrom && same ? { adjustedFrom } : {}), clientId: chart?.clientId ?? newId(), name: name.trim(), place: place.trim() || `${la}, ${lo}`, zone, offsetSource: override ? "typed" : "records", input, tags: chart?.tags ?? [], notes: chart?.notes ?? "", updatedAt: Date.now() };
     lib.save(c); lib.open(c.clientId); onClose(); if (!chart) router.push("/");
   };
   return <Dialog title={chart ? "Edit chart" : "New chart"} onClose={onClose}>

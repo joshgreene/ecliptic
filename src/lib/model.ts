@@ -6,7 +6,15 @@ import { ZODIACS } from "@/engine/zodiac";
 export type SavedChart = {
   clientId: string; name: string; place: string; zone: string | null;
   offsetSource: "records" | "typed"; input: ChartInput; tags: string[]; notes: string; updatedAt: number; deletedAt?: number;
+  /** The client file. */
+  readings?: Reading[]; followUp?: { date: string; what: string };
+  /** Dates used to test a birth time, and the time first entered when it has been adjusted. An empty time means it was unknown. */
+  events?: LifeEvent[]; adjustedFrom?: { date: string; time: string };
 };
+export type Reading = { id: string; date: string; title: string; notes: string };
+export type LifeEvent = { id: string; date: string; what: string };
+/** The reader’s own date. */
+export const today = () => new Date().toLocaleDateString("en-CA");
 export type Settings = { zodiacs: Zodiac[]; /** Id of the zodiac new charts start with. */ newCharts?: string; aspects: AspectSet; transits: TransitSettings; /** Saved ways of looking at transits. */ setups?: Setup[] };
 export type Setup = { id: string; name: string; transits: TransitSettings };
 /** The later fields are missing in settings saved before they existed; `timing` fills them in. */

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { BODIES } from "@/engine/chart";
 import { useJob } from "@/engine/client";
@@ -65,7 +66,7 @@ export function TransitsPage() {
   ].filter((e) => e.jd >= range.from && e.jd <= range.to).sort((a, b) => a.jd - b.jd) : [];
 
   return <div className="page">
-    <div className="head"><div><h1 className="title">Transits to {c.name}</h1><p>Born {when(c)}, {c.place}</p></div><div className="tools noprint"><button className="btn dl" onClick={() => window.print()}>Print or save PDF</button></div></div>
+    <div className="head"><div><h1 className="title">Transits to {c.name}</h1><p>Born {when(c)}, {c.place}</p></div><div className="tools noprint"><Link className="btn" href="/present?show=transits">Present</Link><button className="btn dl" onClick={() => window.print()}>Print or save PDF</button></div></div>
     {(natal.error || found.error || sky.error) && <p className="notice error" role="alert">{natal.error ?? found.error ?? sky.error}</p>}
     {blind && <p className="notice">The birth time isn’t known, so transits to the Moon, angles and houses are left out. Dates for the Sun and the quicker planets can shift, and progressed dates can be out by about six months.</p>}
     <div className="split transit">

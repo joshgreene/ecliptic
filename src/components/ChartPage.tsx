@@ -28,7 +28,7 @@ export function ChartPage() {
   const image = (id: string, name: string, size: number, margin: number) => { const svg = document.querySelector<SVGSVGElement>(id); if (svg) savePng(svg, name, size, margin).catch(() => setProblem("The image could not be saved. Try Print or save PDF.")); };
   return <div className="page chartpage">
     <div className="head noprint"><div><h1 className="title">{c.name}</h1><p>{when(c)}, {c.place}</p></div>
-      <div className="tools noprint"><button className="btn" onClick={() => setEditing(true)}>Edit</button><Link className="btn" href="/compare">Compare zodiacs</Link><button className="btn dl" onClick={() => window.print()}>Print or save PDF</button>
+      <div className="tools noprint"><button className="btn" onClick={() => setEditing(true)}>Edit</button><Link className="btn" href="/present">Present</Link><Link className="btn" href="/compare">Compare zodiacs</Link><button className="btn dl" onClick={() => window.print()}>Print or save PDF</button>
         <button className="btn dl" disabled={!data} onClick={() => image("#sheet", c.name, 2480, 0.035)}>Save page as image</button><button className="btn dl" disabled={!data} onClick={() => image("#natal", `${c.name}, wheel`, 2000, 0)}>Save wheel only</button></div></div>
     {data && <div className="sheetbox"><Sheet chart={c} data={data} segments={segs} /></div>}
     <div className="options noprint">

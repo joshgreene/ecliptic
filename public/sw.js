@@ -1,5 +1,5 @@
 // Keeps the app working with no connection. The page sends a list of everything it used; this stores it and serves it when the network can't.
-const STORE = "ecliptic-1", PAGES = ["/", "/transits", "/returns", "/people", "/compare", "/calendar", "/sky", "/map", "/library", "/settings", "/zodiacs"];
+const STORE = "ecliptic-1", PAGES = ["/", "/transits", "/returns", "/people", "/compare", "/calendar", "/sky", "/map", "/library", "/settings", "/zodiacs", "/present"];
 const kept = (p) => p.startsWith("/_next/static/") || p.startsWith("/fonts/");
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));

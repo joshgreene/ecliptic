@@ -48,6 +48,7 @@ export function MapPage() {
   const zone = (() => { try { return tzlookup(here.lat, here.lon); } catch { return null; } })();
   const keep = () => { const t = localAt(spots.data!.jd, zone), id = newId(); save({ clientId: id, name: `${c.name}, moved to ${here.label}`.slice(0, 200), place: here.label, zone, offsetSource: "records", input: { ...i, ...t, lat: here.lat, lon: here.lon }, tags: ["relocated"], notes: "", updatedAt: Date.now() }); open(id); router.push("/"); };
   const error = spots.error ?? moved_chart.error;
+  if (i.unknownTime) return <div className="page"><h1 className="title">Map for {c.name}</h1><p className="empty">The map needs a birth time. The lines move a quarter of the way round the world every six hours, so without one they could be anywhere. Add a time from the Chart page if you learn it.</p></div>;
   return <div className="page">
     <div className="head"><div><h1 className="title">Map for {c.name}</h1><p>{when(c)}, {c.place}</p></div><div className="tools noprint"><button className="btn" disabled={!spot || !spots.data} onClick={keep}>Save the moved chart</button><button className="btn dl" onClick={() => window.print()}>Print or save PDF</button></div></div>
     {(error || failed) && <p className="notice error" role="alert">{error ?? "The map could not load. Check your connection and open this page again."}</p>}

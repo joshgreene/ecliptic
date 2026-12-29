@@ -40,6 +40,7 @@ export function ReturnsPage() {
       <div className="wide"><PlaceField label="Where they were at the time" value={text} onText={setText} onPick={(p) => { setText(p.label); setWhere(p); choose(undefined); }} /></div>
       {where && <button className="btn quiet" onClick={() => { setWhere(undefined); setText(c.place); }}>Use the birthplace</button>}
     </div>
+    {i.unknownTime && <p className="notice">The birth time isn’t known, so each return can be half a day early or late, and there are no houses or angles.</p>}
     {error && <p className="notice error" role="alert">{error}</p>}
     <div className="split">
       <div className="wheelbox">{chart.data && birth.data ? view === "Return" ? <Wheel id="return" chart={chart.data} segments={segs} title={title} selected={selected} onSelect={select} /> : <Wheel id="return" chart={birth.data} segments={segs} title={c.name} selected={selected} onSelect={select} rings={[{ name: "Return", points: chart.data.points.filter((p) => p.id !== "ds" && p.id !== "ic") }]} /> : <p className="empty">{got.data && !list.length ? "No return falls near that date." : "Finding returns."}</p>}</div>

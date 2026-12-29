@@ -57,6 +57,7 @@ export function moonEvents(swe: Swe, zodiac: Zodiac, from: number, to: number, w
 
 /** One house for each year of life. The last birthday that counts is the last solar return. */
 export function profection(chart: Chart, zodiac: Zodiac, at: number, birthdays: number[]) {
+  if (!chart.cusps.length) return undefined;
   const past = birthdays.filter((j) => j <= at + 1e-6), age = past.length, n = chart.cusps.length, start = past.at(-1) ?? chart.jd, end = birthdays.find((j) => j > at + 1e-6);
   const month = end ? Math.min(11, Math.floor((at - start) / (end - start) * 12)) : 0, sign = (h: number): SignId => zodiac.segments[indexAt(chart.cusps[h], zodiac.segments)].sign;
   const h = age % n, k = (h + month) % n;
@@ -75,15 +76,17 @@ export function crossAspects(a: Point[], b: Point[], set: AspectSet): CrossAspec
 /** Halfway between two longitudes, the short way round. */
 export const midpoint = (a: number, b: number) => mod(a + norm180(b - a) / 2);
 
-export type Pair = { a: Chart; b: Chart; between: CrossAspect[]; composite: Chart; davison: Chart; davisonPlace: { lat: number; lon: number } };
+export type Pair = { a: Chart; b: Chart; between: CrossAspect[]; composite: Chart; /** Needs both birth times. */ davison?: Chart; davisonPlace: { lat: number; lon: number } };
 /** Both charts use the first person's zodiac, houses, viewpoint and nodes, or they couldn't be compared. */
 export function pair(swe: Swe, one: ChartInput, two: ChartInput, set: AspectSet): Pair {
   const a = computeChart(swe, one, set), b = computeChart(swe, { ...two, zodiac: one.zodiac, houses: one.houses, observer: one.observer, nodes: one.nodes }, set);
-  const points = a.points.map((p, i): Point => ({ id: p.id, lon: midpoint(p.lon, b.points[i].lon), decl: (p.decl + b.points[i].decl) / 2, retro: false }));
+  // Someone with no birth time has no angles, so neither does the pair. Their Moon could be anywhere along its day, so it makes no aspects here.
+  const timed = !one.unknownTime && !two.unknownTime, moonless = (l: Point[], i: ChartInput) => i.unknownTime ? l.filter((p) => p.id !== "moon") : l;
+  const points = a.points.flatMap((p): Point[] => { const q = b.points.find((x) => x.id === p.id); return q ? [{ id: p.id, lon: midpoint(p.lon, q.lon), decl: (p.decl + q.decl) / 2, retro: false }] : []; }), firm = timed ? points : points.filter((p) => p.id !== "moon");
   // The Descendant and lower Midheaven are kept opposite, whichever way round their own midpoints fell.
-  for (const [x, y] of [["asc", "ds"], ["mc", "ic"]]) { const p = points.find((q) => q.id === x)!, q = points.find((r) => r.id === y)!; q.lon = mod(p.lon + 180); }
-  const asc = points.find((p) => p.id === "asc")!.lon, cusps = cuspsFor(one.houses, asc, a.cusps.map((c, i) => midpoint(c, b.cusps[i] ?? c)), one.zodiac.segments);
-  const composite: Chart = { jd: (a.jd + b.jd) / 2, points, cusps, zero: a.zero, housesFellBack: false, aspects: findAspects(points, points, set), parallels: findParallels(points, set.declinationOrb) };
+  if (timed) for (const [x, y] of [["asc", "ds"], ["mc", "ic"]]) { const p = points.find((q) => q.id === x)!, q = points.find((r) => r.id === y)!; q.lon = mod(p.lon + 180); }
+  const cusps = !timed ? [] : cuspsFor(one.houses, points.find((p) => p.id === "asc")!.lon, a.cusps.map((c, i) => midpoint(c, b.cusps[i] ?? c)), one.zodiac.segments);
+  const composite: Chart = { jd: (a.jd + b.jd) / 2, points, cusps, zero: a.zero, housesFellBack: false, aspects: findAspects(firm, firm, set), parallels: findParallels(firm, set.declinationOrb) };
   const lat = (one.lat + two.lat) / 2, lon = norm180(one.lon + norm180(two.lon - one.lon) / 2);
-  return { a, b, between: crossAspects(a.points, b.points, set), composite, davison: chartAt(swe, (a.jd + b.jd) / 2, { ...one, lat, lon }, set), davisonPlace: { lat, lon } };
+  return { a, b, between: crossAspects(moonless(a.points, one), moonless(b.points, two), set), composite, ...(timed ? { davison: chartAt(swe, (a.jd + b.jd) / 2, { ...one, lat, lon }, set) } : {}), davisonPlace: { lat, lon } };
 }

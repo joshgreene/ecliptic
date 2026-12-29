@@ -17,7 +17,7 @@ export type Jobs = {
   transits: [{ query: TransitQuery }, TransitResult];
   positions: [{ days: number[]; bodies: BodyId[] } & Frame, Point[][]];
   moon: [{ zodiac: Zodiac; from: number; to: number; phases?: boolean; eclipses?: boolean; voids?: boolean }, MoonResult];
-  life: [{ input: ChartInput; at: number; aspects: AspectSet; progressed: PointId[]; arc: PointId[] }, { progressed: Point[]; arc: Point[]; age: number; house: number; sign: string; monthHouse: number }];
+  life: [{ input: ChartInput; at: number; aspects: AspectSet; progressed: PointId[]; arc: PointId[] }, { progressed: Point[]; arc: Point[]; year?: { age: number; house: number; sign: string; monthHouse: number } }];
   returns: [{ input: ChartInput; body: BodyId; from: number; to: number; place: Place }, { returns: Return[]; lon: number }];
   sky: [{ jd: number; input: ChartInput; bodies: BodyId[]; day: number }, SkyResult];
   spots: [{ input: ChartInput; bodies: BodyId[]; stars: boolean }, { spots: Spot[]; gst: number; jd: number }];
@@ -36,7 +36,7 @@ function work(swe: Swe, job: Job): unknown {
     case "life": {
       const chart = computeChart(swe, job.input, job.aspects), sky = skyOf(swe, job.input), p = new Progression(sky, chart.jd);
       const days = findReturns(sky, "sun", chart.points.find((q) => q.id === "sun")!.lon, chart.jd + 10, Math.max(chart.jd + 11, job.at + 370)).map((r) => r.jd);
-      return { progressed: p.points(job.progressed, "progressed", job.at), arc: p.points(job.arc, "arc", job.at), ...profection(chart, job.input.zodiac, job.at, days) };
+      return { progressed: p.points(job.progressed, "progressed", job.at), arc: p.points(job.arc, "arc", job.at), year: profection(chart, job.input.zodiac, job.at, days) };
     }
     case "returns": {
       const birth = julianDay(swe, job.input.date, job.input.time, job.input.offset), lon = skyOf(swe, job.input).body(job.body, birth).lon;

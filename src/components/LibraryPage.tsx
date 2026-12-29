@@ -20,7 +20,7 @@ export function readBackup(text: string): SavedChart[] {
     if (typeof c?.name !== "string" || !i || !/^\d{4}-\d\d-\d\d$/.test(i.date) || !/^\d\d:\d\d(:\d\d)?$/.test(i.time) || ![i.offset, i.lat, i.lon].every(num) || !Array.isArray(i.zodiac?.segments) || checkSegments(i.zodiac.segments) || !["tropical", "ayanamsha", "star"].includes(i.zodiac.fiducial?.kind)) throw new Error("chart");
     const z = i.zodiac, one = <T extends string>(v: any, l: readonly T[]) => l.includes(v) ? v as T : l[0];
     return { clientId: typeof c.clientId === "string" && c.clientId.length <= 64 ? c.clientId : newId(), name: c.name.slice(0, 200), place: String(c.place ?? "").slice(0, 300), zone: typeof c.zone === "string" ? c.zone : null, offsetSource: one(c.offsetSource, ["records", "typed"]), tags: Array.isArray(c.tags) ? c.tags.map(String) : [], notes: String(c.notes ?? ""), updatedAt: num(c.updatedAt) ? c.updatedAt : Date.now(),
-      input: { date: i.date, time: i.time, offset: i.offset, lat: i.lat, lon: i.lon, houses: one(i.houses, Object.keys(HOUSES) as (keyof typeof HOUSES)[]), observer: one(i.observer, ["topocentric", "geocentric"]), nodes: one(i.nodes, ["true", "mean"]),
+      input: { date: i.date, time: i.time, offset: i.offset, lat: i.lat, lon: i.lon, houses: one(i.houses, Object.keys(HOUSES) as (keyof typeof HOUSES)[]), observer: one(i.observer, ["topocentric", "geocentric"]), nodes: one(i.nodes, ["true", "mean"]), ...(i.unknownTime === true ? { unknownTime: true as const } : {}),
         zodiac: { id: String(z.id), name: String(z.name), version: num(z.version) ? z.version : 1, ...(z.note ? { note: String(z.note) } : {}), segments: z.segments.map((s: any) => ({ sign: s.sign, start: s.start })), fiducial: z.fiducial } } };
   });
 }
@@ -38,7 +38,8 @@ export function LibraryPage() {
       if (/^\s*\{/.test(text)) {
         const got = readBackup(text); got.forEach(save); const s = JSON.parse(text).settings;
         const mine = Array.isArray(s?.zodiacs) ? s.zodiacs.filter((z: any) => z?.segments && z.fiducial && !checkSegments(z.segments) && !settings.zodiacs.some((o) => o.id === z.id)) : [];
-        if (mine.length) saveSettings({ ...settings, zodiacs: [...settings.zodiacs, ...mine] });
+        const had = settings.setups ?? [], sets = Array.isArray(s?.setups) ? s.setups.filter((x: any) => typeof x?.id === "string" && typeof x.name === "string" && Array.isArray(x.transits?.bodies) && Array.isArray(x.transits.types) && typeof x.transits.orb === "number" && !had.some((o) => o.id === x.id)) : [];
+        if (mine.length || sets.length) saveSettings({ ...settings, zodiacs: [...settings.zodiacs, ...mine], ...(sets.length ? { setups: [...had, ...sets] } : {}) });
         setSaid(`${count(got.length, "chart")}${mine.length ? ` and ${count(mine.length, "zodiac")}` : ""} restored.`); return;
       }
       const got = /^#A93:/im.test(text) ? fromAaf(text, settings) : fromCsv(text, settings), same = (a: SavedChart, b: SavedChart) => plainName(a) === plainName(b) && a.input.date === b.input.date && a.input.time === b.input.time, fresh = got.charts.filter((g) => !charts.some((c) => same(c, g)));

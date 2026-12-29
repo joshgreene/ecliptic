@@ -17,8 +17,10 @@ const settings = { zodiacs: [ZODIACS[0]], aspects: DEFAULT_ASPECTS, transits: { 
 
 describe("accounts", () => {
   it("keeps every house system and timing choice", async () => {
-    const { ana } = start(), full = { ...settings, aspects: { ...settings.aspects, bodies: ["ceres" as const, "lilith" as const], stars: true }, transits: { ...settings.transits, progressed: ["moon" as const, "asc" as const], arc: ["mc" as const], moon: ["phases" as const, "eclipses" as const, "voids" as const], rings: ["progressed" as const, "arc" as const] } };
+    const { ana } = start(), full = { ...settings, aspects: { ...settings.aspects, bodies: ["ceres" as const, "lilith" as const], stars: true }, transits: { ...settings.transits, progressed: ["moon" as const, "asc" as const], arc: ["mc" as const], moon: ["phases" as const, "eclipses" as const, "voids" as const], rings: ["progressed" as const, "arc" as const], own: [{ layer: "transit" as const, body: "saturn" as const, orbs: [{ id: "quincunx" as const, orb: 0.5 }] }, { layer: "arc" as const, orbs: [] }], setup: "s1" }, setups: [{ id: "s1", name: "Slow planets", transits: { ...settings.transits, own: [{ layer: "progressed" as const, orbs: [{ id: "trine" as const, orb: 1 }] }] } }] };
     await ana.mutation(api.settings.save, { settings: full }); expect(await ana.query(api.settings.get, {})).toEqual(full);
+    await expect(ana.mutation(api.settings.save, { settings: { ...full, setups: [{ ...full.setups[0], name: "x".repeat(81) }] } })).rejects.toThrow("can’t be saved");
+    await ana.mutation(api.charts.save, { chart: { ...chart("none"), input: { ...chart().input, unknownTime: true as const } } }); expect((await ana.query(api.charts.list, {}))[0].input.unknownTime).toBe(true); await ana.mutation(api.charts.remove, { clientId: "none" });
     for (const houses of Object.keys(HOUSES) as (keyof typeof HOUSES)[]) await ana.mutation(api.charts.save, { chart: { ...chart(houses), input: { ...chart().input, houses } } });
     expect((await ana.query(api.charts.list, {})).length).toBe(11);
   });

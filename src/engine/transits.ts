@@ -59,8 +59,8 @@ function bars(m: Mover, q: TransitQuery, samples: Sample[], stations: Station[])
   const out: TransitBar[] = [];
   // Slow planets can hold an aspect for years. Follow it outside the range, but not forever.
   const LIMIT = m.limit, walk = m.walk;
-  const edge = (at: number, target: number, dir: 1 | -1) => {
-    const f = (jd: number) => Math.abs(norm180(m.motion(jd).lon - target)) - q.orb;
+  const edge = (at: number, target: number, orb: number, dir: 1 | -1) => {
+    const f = (jd: number) => Math.abs(norm180(m.motion(jd).lon - target)) - orb;
     for (let t = at, ft = f(at); Math.abs(t - at) < LIMIT;) {
       const n = t + dir * walk, fn = f(n);
       if (fn > 0) return { jd: dir > 0 ? solve(f, t, n, ft, fn) : solve(f, n, t, fn, ft), open: false };
@@ -68,17 +68,18 @@ function bars(m: Mover, q: TransitQuery, samples: Sample[], stations: Station[])
     }
     return { jd: at + dir * LIMIT, open: true };
   };
-  for (const { id: target, lon, only } of q.targets) for (const type of q.types) {
+  const own = q.own?.find((o) => o.layer === m.layer && o.body === m.id) ?? q.own?.find((o) => o.layer === m.layer && !o.body), wanted = own?.orbs ?? q.types.map((id) => ({ id, orb: q.orb }));
+  for (const { id: target, lon, only } of q.targets) for (const { id: type, orb } of wanted) {
     if (only && !only.includes(type)) continue;
     const angle = ANGLE[type];
     for (const at of angle % 180 ? [mod(lon + angle), mod(lon - angle)] : [mod(lon + angle)]) {
       const off = (s: Sample) => norm180(s.lon - at);
-      const lo = crossings(m, samples, mod(at - q.orb)), hi = crossings(m, samples, mod(at + q.orb));
-      const inside = Math.abs(off(samples[0])) <= q.orb;
+      const lo = crossings(m, samples, mod(at - orb)), hi = crossings(m, samples, mod(at + orb));
+      const inside = Math.abs(off(samples[0])) <= orb;
       if (!inside && !lo.length && !hi.length) continue;
       const flips = [...lo.map((c) => ({ jd: c.jd, enters: c.forward })), ...hi.map((c) => ({ jd: c.jd, enters: !c.forward }))].sort((a, b) => a.jd - b.jd);
       const hits = crossings(m, samples, at).map((c) => c.jd);
-      let start: { jd: number; open: boolean } | undefined = inside ? edge(q.from, at, -1) : undefined;
+      let start: { jd: number; open: boolean } | undefined = inside ? edge(q.from, at, orb, -1) : undefined;
       const close = (end: { jd: number; open: boolean }) => {
         const s = start!, a = Math.max(s.jd, q.from), b = Math.min(end.jd, q.to);
         const exact = hits.filter((h) => h >= a && h <= b), st = stations.filter((x) => x.jd >= a && x.jd <= b);
@@ -88,7 +89,7 @@ function bars(m: Mover, q: TransitQuery, samples: Sample[], stations: Station[])
         start = undefined;
       };
       for (const x of flips) { if (x.enters) start ??= { jd: x.jd, open: false }; else if (start) close({ jd: x.jd, open: false }); }
-      if (start) close(edge(q.to, at, 1));
+      if (start) close(edge(q.to, at, orb, 1));
     }
   }
   return out;

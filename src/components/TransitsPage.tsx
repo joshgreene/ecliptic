@@ -1,22 +1,24 @@
 "use client";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { MAJOR } from "@/engine/aspects";
 import { BODIES } from "@/engine/chart";
 import { useJob } from "@/engine/client";
 import { isStar } from "@/engine/stars";
 import type { BodyId, Point, PointId, Segment, TransitBar, TransitQuery } from "@/engine/types";
 import { place } from "@/engine/zodiac";
 import { useLibrary } from "@/lib/library";
-import { timing } from "@/lib/model";
+import { orbFor, timing } from "@/lib/model";
 import { ASPECT, POINT, cap, eclipseName, mover, phaseName } from "@/lib/names";
 import { addMonths, fromIso, iso, jdToMs, midnight, msToJd } from "@/lib/time";
 import { Glyph } from "./Glyph";
 import { Provenance, when } from "./Provenance";
 import { Stepper } from "./Stepper";
 import { PointMark } from "./Tables";
+import { ALL_ASPECTS, OwnOrbsTable, Setups } from "./TransitSetup";
 import { Timeline, day, moment } from "./Timeline";
 import { Wheel, type Ring } from "./Wheel";
 
+/** Points that can't be relied on without a birth time. */
+const UNSURE: PointId[] = ["moon", "asc", "mc"];
 const RANGES = [["A month", 1], ["Three months", 3], ["A year", 12], ["Five years", 60]] as const;
 function Ringed({ rings, segs, all }: { all: PointId[]; rings: Ring[]; segs: Segment[] }) {
   const last = rings.at(-1)!.points, extra = rings.slice(0, -1), cell = (p?: Point) => { if (!p) return <td className="n" />; const q = place(p.lon, segs); return <td className="n"><span className="named"><span><b>{q.deg}°</b> {String(q.min).padStart(2, "0")}′</span><Glyph id={q.sign} size={18} label={cap(q.sign)} />{p.retro && p.id !== "node" && <Glyph id="retrograde" size={14} label="Retrograde" className="retro" />}</span></td>; };
@@ -24,15 +26,15 @@ function Ringed({ rings, segs, all }: { all: PointId[]; rings: Ring[]; segs: Seg
   return <table className="table"><thead><tr><th>Point</th>{rings.toReversed().map((r) => <th key={r.name} className="n">{r.name}</th>)}{!extra.length && <th>Sign</th>}</tr></thead><tbody>{ids.map((id) => <tr key={id}><td><span className="named"><PointMark id={id} />{POINT[id]}</span></td>{rings.toReversed().map((r) => <Fragment key={r.name}>{cell(r.points.find((p) => p.id === id))}</Fragment>)}{!extra.length && <td>{cap(place(last.find((p) => p.id === id)!.lon, segs).sign)}</td>}</tr>)}</tbody></table>;
 }
 export function TransitsPage() {
-  const { ready, current: c, settings, saveSettings } = useLibrary(), t = timing(settings.transits), i = c.input, more = settings.aspects.bodies ?? [], SKY = [...BODIES, "node", ...more] as BodyId[], LIFE: PointId[] = [...BODIES, "node", "asc", "mc", ...more], segs = i.zodiac.segments;
+  const { ready, current: c, settings, saveSettings } = useLibrary(), t = timing(settings.transits), i = c.input, more = settings.aspects.bodies ?? [], SKY = [...BODIES, "node", ...more] as BodyId[], blind = !!i.unknownTime, LIFE = ([...BODIES, "node", "asc", "mc", ...more] as PointId[]).filter((p) => !blind || !UNSURE.includes(p)), segs = i.zodiac.segments;
   const [range, setRange] = useState<{ from: number; to: number } | null>(null), [at, setAt] = useState(0), [bar, setBar] = useState<TransitBar>(), [selected, select] = useState<PointId>(), [view, setView] = useState<"Timeline" | "Dates">("Timeline");
   // "Now" is read in the browser, so the first drawing never disagrees with the server's clock.
   useEffect(() => { const s = msToJd(midnight(new Date()).getTime()); setRange({ from: s, to: addMonths(s, 12) }); setAt(msToJd(Date.now())); }, []);
   useEffect(() => { setBar(undefined); select(undefined); }, [c.clientId]);
   const natal = useJob(ready ? { kind: "chart", input: i, aspects: settings.aspects } : null);
-  const targets = useMemo(() => (natal.data?.points ?? []).filter((p) => !["ds", "ic", "southnode"].includes(p.id)).map((p): TransitQuery["targets"][number] => ({ id: p.id, lon: p.lon })).concat((natal.data?.stars ?? []).map((x) => ({ id: x.id, lon: x.lon, only: ["conjunction"] }))), [natal.data]);
+  const targets = useMemo(() => (natal.data?.points ?? []).filter((p) => !["ds", "ic", "southnode"].includes(p.id) && !(blind && UNSURE.includes(p.id))).map((p): TransitQuery["targets"][number] => ({ id: p.id, lon: p.lon })).concat((natal.data?.stars ?? []).map((x) => ({ id: x.id, lon: x.lon, only: ["conjunction"] }))), [natal.data, blind]);
   const ok = !!range && range.to > range.from && range.to - range.from <= 3700;
-  const found = useJob(ok && targets.length && !natal.busy ? { kind: "transits", query: { ...range!, birth: natal.data!.jd, progressed: t.progressed, arc: t.arc, nodes: i.nodes, bodies: t.bodies, types: t.types, orb: t.orb, targets, cusps: natal.data!.cusps, zodiac: i.zodiac, lat: i.lat, lon: i.lon, observer: i.observer } } : null);
+  const found = useJob(ok && targets.length && !natal.busy ? { kind: "transits", query: { ...range!, birth: natal.data!.jd, progressed: t.progressed.filter((p) => LIFE.includes(p)), arc: t.arc.filter((p) => LIFE.includes(p)), own: t.own, nodes: i.nodes, bodies: t.bodies, types: t.types, orb: t.orb, targets, cusps: natal.data!.cusps, zodiac: i.zodiac, lat: i.lat, lon: i.lon, observer: i.observer } } : null);
   const sky = useJob(ready && at ? { kind: "positions", days: [at], bodies: SKY, zodiac: i.zodiac, lat: i.lat, lon: i.lon, observer: i.observer, nodes: i.nodes } : null);
   // Hours of void time can't be seen on a long range, so they are worked out only when there is room to show them.
   const moon = useJob(ok && t.moon.length ? { kind: "moon", zodiac: i.zodiac, ...range!, phases: t.moon.includes("phases"), eclipses: t.moon.includes("eclipses"), voids: t.moon.includes("voids") && range!.to - range!.from <= 125 } : null);
@@ -65,11 +67,12 @@ export function TransitsPage() {
   return <div className="page">
     <div className="head"><div><h1 className="title">Transits to {c.name}</h1><p>Born {when(c)}, {c.place}</p></div><div className="tools noprint"><button className="btn dl" onClick={() => window.print()}>Print or save PDF</button></div></div>
     {(natal.error || found.error || sky.error) && <p className="notice error" role="alert">{natal.error ?? found.error ?? sky.error}</p>}
+    {blind && <p className="notice">The birth time isn’t known, so transits to the Moon, angles and houses are left out. Dates for the Sun and the quicker planets can shift, and progressed dates can be out by about six months.</p>}
     <div className="split transit">
-      <div className="wheelbox">{natal.data && sky.data ? <Wheel id="transit" chart={natal.data} segments={segs} title={c.name} rings={rings} skyOrb={t.orb} selected={selected} onSelect={select} /> : <p className="empty">Working out the sky.</p>}</div>
+      <div className="wheelbox">{natal.data && sky.data ? <Wheel id="transit" chart={natal.data} segments={segs} title={c.name} rings={rings} orbOf={(id, type) => orbFor(t, "transit", id, type)} selected={selected} onSelect={select} /> : <p className="empty">Working out the sky.</p>}</div>
       <div className="side">
         <h2 className="heading">{day(at, true)}</h2><p className="caption">{new Date(jdToMs(at)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}. Dates and times are in {zone.replace(/_/g, " ")}. Transiting planets are in the outer ring.</p>
-        {life.data && at >= born && <p>Age {life.data.age}. Profected year: house {life.data.house}, {cap(life.data.sign)}. This month: house {life.data.monthHouse}.</p>}
+        {life.data?.year && at >= born && <p>Age {life.data.year.age}. Profected year: house {life.data.year.house}, {cap(life.data.year.sign)}. This month: house {life.data.year.monthHouse}.</p>}
         {today.data?.voids.filter((v) => v.from <= at && v.to > at).map((v) => <p key={v.to}>The Moon is void of course until {moment(v.to)}, when it enters {cap(v.enters)}.</p>)}
         <Stepper at={at} onDate={go} />
         <div className="steps noprint" role="group" aria-label="Extra rings">{([["progressed", "Progressed ring"], ["arc", "Solar arc ring"]] as const).map(([r, name]) => <button key={r} className="btn" aria-pressed={t.rings.includes(r)} onClick={() => set({ rings: toggle(t.rings, r) })}>{name}</button>)}</div>
@@ -85,11 +88,13 @@ export function TransitsPage() {
         <label className="field">To<input type="date" value={iso(range.to)} onChange={(e) => { if (e.target.value) { const to = fromIso(e.target.value); setRange({ ...range, to }); if (at > to) setAt(range.from); } }} /></label>
         <label className="field">Orb<select value={t.orb} onChange={(e) => set({ orb: +e.target.value })}>{[0.5, 1, 1.5, 2, 3].map((o) => <option key={o} value={o}>{o}°</option>)}</select></label>
       </div>
+      <div className="noprint"><Setups t={settings.transits} setups={settings.setups ?? []} onChange={(transits, setups) => saveSettings({ ...settings, transits, setups })} /></div>
       <details className="filters noprint"><summary>Planets and aspects</summary>
         <fieldset><legend>Transiting planets</legend>{SKY.map((b) => <label key={b} className="check"><input type="checkbox" checked={t.bodies.includes(b)} onChange={() => set({ bodies: toggle(t.bodies, b) })} /><PointMark id={b} />{POINT[b]}</label>)}</fieldset>
         {([["progressed", "Progressed, a day for each year"], ["arc", "Solar arc, everything moved with the progressed Sun"]] as const).map(([k, title]) => <fieldset key={k}><legend>{title}</legend>{LIFE.map((b) => <label key={b} className="check"><input type="checkbox" checked={t[k].includes(b)} onChange={() => set({ [k]: toggle(t[k], b) })} /><PointMark id={b} />{POINT[b]}</label>)}</fieldset>)}
         <fieldset><legend>The Moon</legend>{([["phases", "Phases"], ["eclipses", "Eclipses"], ["voids", "Void of course, in ranges up to four months"]] as const).map(([k, name]) => <label key={k} className="check"><input type="checkbox" checked={t.moon.includes(k)} onChange={() => set({ moon: toggle(t.moon, k) })} />{name}</label>)}</fieldset>
-        <fieldset><legend>Aspects</legend>{MAJOR.map((a) => <label key={a} className="check"><input type="checkbox" checked={t.types.includes(a)} onChange={() => set({ types: toggle(t.types, a) })} /><Glyph id={a} size={18} />{cap(a)}</label>)}</fieldset>
+        <fieldset><legend>Aspects</legend>{ALL_ASPECTS.map((a) => <label key={a} className="check"><input type="checkbox" checked={t.types.includes(a)} onChange={() => set({ types: toggle(t.types, a) })} /><Glyph id={a} size={18} />{cap(a)}</label>)}</fieldset>
+        <OwnOrbsTable t={t} onChange={(own) => set({ own })} />
         <p className="caption">The Moon makes hundreds of transits a year. It works best with a range of a month.</p></details>
       {!ok ? <p className="notice error" role="alert">Choose an end date after the start, and no more than ten years later.</p>
         : !found.data ? <p className="empty">Finding transits.</p>

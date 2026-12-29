@@ -11,14 +11,21 @@ import { Glyph } from "./Glyph";
 export const PointMark = ({ id }: { id: TargetId }) => isStar(id) ? <Glyph id="star" /> : SHORT[id] ? <span className="axmark" aria-hidden="true">{SHORT[id]}</span> : <Glyph id={id as GlyphId} />;
 const Name = ({ id }: { id: TargetId }) => <span className="named"><PointMark id={id} />{POINT[id]}</span>;
 
+/** With no birth time, where a point could be if it moved more than a degree or changed sign that day. */
+export function dayRange(chart: Chart, id: PointId, segs: Segment[]) {
+  const d = chart.day?.find((x) => x.id === id); if (!d) return undefined;
+  const a = place(d.from, segs), b = place(d.to, segs); if (separation(d.from, d.to) <= 1.1 && a.sign === b.sign) return undefined;
+  return `From ${a.deg}° ${a.sign === b.sign ? "" : `${cap(a.sign)} `}to ${b.deg}° ${cap(b.sign)} that day`;
+}
 export function Positions({ chart, segments, selected, onSelect }: { chart: Chart; segments: Segment[]; selected?: PointId; onSelect: (id?: PointId) => void }) {
-  return <table className="table"><thead><tr><th>Point</th><th className="n">Position</th><th>Sign</th><th className="n">House</th></tr></thead><tbody>
-    {chart.points.map((p) => { const q = place(p.lon, segments), near = nearBoundary(p.lon, segments);
+  const timed = chart.cusps.length > 0;
+  return <table className="table"><thead><tr><th>Point</th><th className="n">Position</th><th>Sign</th>{timed && <th className="n">House</th>}</tr></thead><tbody>
+    {chart.points.map((p) => { const q = place(p.lon, segments), near = nearBoundary(p.lon, segments), range = dayRange(chart, p.id, segments);
       return <tr key={p.id} className={p.id === selected ? "on" : ""}>
         <td><button className="rowbtn" aria-pressed={p.id === selected} onClick={() => onSelect(p.id === selected ? undefined : p.id)}><Name id={p.id} />{p.retro && p.id !== "node" && p.id !== "southnode" && <Glyph id="retrograde" size={14} label="Retrograde" className="retro" />}</button></td>
         <td className="n"><b>{q.deg}°</b> {String(q.min).padStart(2, "0")}′</td>
-        <td><span className="named"><Glyph id={q.sign} size={20} />{cap(q.sign)}</span>{near && <span className="near">{degMin(near.by)} from {cap(near.sign)}</span>}</td>
-        <td className="n">{houseOf(p.lon, chart.cusps)}</td></tr>; })}
+        <td><span className="named"><Glyph id={q.sign} size={20} />{cap(q.sign)}</span>{range ? <span className="near">{range}</span> : near && <span className="near">{degMin(near.by)} from {cap(near.sign)}</span>}</td>
+        {timed && <td className="n">{houseOf(p.lon, chart.cusps)}</td>}</tr>; })}
   </tbody></table>;
 }
 const TRIVIAL = new Set(["asc ds", "mc ic", "node southnode"]);
@@ -26,7 +33,7 @@ export function Aspects({ chart, selected }: { chart: Chart; selected?: PointId 
   const list = chart.aspects.filter((a) => !TRIVIAL.has(`${a.a} ${a.b}`) && (!selected || a.a === selected || a.b === selected));
   if (!list.length) return <p className="empty">No aspects within the current orbs.</p>;
   return <table className="table"><thead><tr><th>Aspect</th><th className="n">Orb</th><th>Motion</th></tr></thead><tbody>
-    {list.map((a) => <tr key={`${a.a}${a.b}${a.type}`}><td><span className="named"><Glyph id={a.type} className={NATURE[a.type]} />{POINT[a.a]} {ASPECT[a.type]} {POINT[a.b]}</span></td><td className="n"><b>{degMin(a.orb)}</b></td><td>{a.applying ? "Closing" : "Opening"}</td></tr>)}
+    {list.map((a) => <tr key={`${a.a}${a.b}${a.type}`}><td><span className="named"><Glyph id={a.type} className={NATURE[a.type]} />{POINT[a.a]} {ASPECT[a.type]} {POINT[a.b]}</span></td><td className="n"><b>{degMin(a.orb)}</b></td><td>{a.applying === undefined ? "Depends on the time" : a.applying ? "Closing" : "Opening"}</td></tr>)}
   </tbody></table>;
 }
 export function AspectGrid({ chart }: { chart: Chart }) {
@@ -34,7 +41,7 @@ export function AspectGrid({ chart }: { chart: Chart }) {
   return <div className="scroll"><table className="grid"><caption className="caption">Orb in degrees and minutes. A is closing (applying), S is opening (separating).</caption><tbody>
     {ids.map((r, i) => <tr key={r}><th scope="row" title={POINT[r]}><PointMark id={r} /><span className="sr">{POINT[r]}</span></th>
       {ids.slice(0, i).map((c) => { const a = by.get(`${r} ${c}`); const m = a && Math.floor(a.orb * 60 + 1e-7);
-        return <td key={c} title={a && `${POINT[r]} ${ASPECT[a.type]} ${POINT[c]}, ${ANGLE[a.type]}°`}>{a && <><Glyph id={a.type} size={16} className={NATURE[a.type]} label={ASPECT[a.type]} /><span>{Math.floor(m! / 60)}{a.applying ? "A" : "S"}{String(m! % 60).padStart(2, "0")}</span></>}</td>; })}
+        return <td key={c} title={a && `${POINT[r]} ${ASPECT[a.type]} ${POINT[c]}, ${ANGLE[a.type]}°`}>{a && <><Glyph id={a.type} size={16} className={NATURE[a.type]} label={ASPECT[a.type]} /><span>{Math.floor(m! / 60)}{a.applying === undefined ? "°" : a.applying ? "A" : "S"}{String(m! % 60).padStart(2, "0")}</span></>}</td>; })}
       <td className="diag"><PointMark id={r} /></td></tr>)}
   </tbody></table></div>;
 }

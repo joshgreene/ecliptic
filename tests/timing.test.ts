@@ -2,12 +2,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import * as Ast from "astronomy-engine";
 import initSwe3 from "swe3wasm";
 import { ANGLE, DEFAULT_ASPECTS, MAJOR } from "@/engine/aspects";
-import { chartAt, computeChart, julianDay } from "@/engine/chart";
+import { chartAt, computeChart, houseOf, julianDay } from "@/engine/chart";
 import { Progression, YEAR } from "@/engine/progress";
 import { Sky, type Swe } from "@/engine/swe";
 import { findReturns, midpoint, moonEvents, pair, profection } from "@/engine/timing";
 import { findTransits } from "@/engine/transits";
-import type { BodyId, ChartInput, HouseSystem, Zodiac } from "@/engine/types";
+import type { BodyId, ChartInput, HouseSystem, OwnOrbs, Zodiac } from "@/engine/types";
 import { SIGNS13, ZODIACS, indexAt, mod, norm180 } from "@/engine/zodiac";
 
 let swe: Swe;
@@ -103,12 +103,12 @@ describe("two people", () => {
   it("composite points lie halfway, the short way round", () => { expect(midpoint(350, 20)).toBeCloseTo(5); expect(midpoint(20, 350)).toBeCloseTo(5); expect(midpoint(100, 200)).toBeCloseTo(150); });
   it("someone paired with themselves gets their own chart back", () => {
     const i = input({ houses: "placidus" }), r = pair(swe, i, i, DEFAULT_ASPECTS);
-    for (const kind of ["composite", "davison"] as const) r[kind].points.forEach((p, k) => expect(Math.abs(norm180(p.lon - r.a.points[k].lon)), `${kind} ${p.id}`).toBeLessThan(0.02));
+    for (const kind of ["composite", "davison"] as const) r[kind]!.points.forEach((p, k) => expect(Math.abs(norm180(p.lon - r.a.points[k].lon)), `${kind} ${p.id}`).toBeLessThan(0.02));
     r.composite.cusps.forEach((x, k) => expect(x).toBeCloseTo(r.a.cusps[k], 6)); expect(r.between.filter((x) => x.a === x.b && x.type === "conjunction").length).toBe(17);
   });
   it("the Davison chart sits halfway in time and place, across the date line too", () => {
     const r = pair(swe, input({ lat: 10, lon: 170 }), input({ date: "2000-01-01", lat: 20, lon: -170 }), DEFAULT_ASPECTS);
-    expect(r.davison.jd).toBeCloseTo((r.a.jd + r.b.jd) / 2, 9); expect(r.davisonPlace.lat).toBe(15); expect(Math.abs(r.davisonPlace.lon)).toBe(180);
+    expect(r.davison!.jd).toBeCloseTo((r.a.jd + r.b.jd) / 2, 9); expect(r.davisonPlace.lat).toBe(15); expect(Math.abs(r.davisonPlace.lon)).toBe(180);
   });
 });
 describe("house systems", () => {
@@ -120,5 +120,51 @@ describe("house systems", () => {
       if (!["equal", "whole", "morinus", "equal-mc"].includes(houses)) expect(c.cusps[9]).toBeCloseTo(lon("mc"), 6);
     }
     expect(computeChart(swe, input({ houses: "koch", lat: 75 }), DEFAULT_ASPECTS).housesFellBack).toBe(true);
+  });
+});
+
+describe("no birth time", () => {
+  const unknown = (over: Partial<ChartInput> = {}) => input({ time: "12:00", unknownTime: true, ...over });
+  it("leaves out angles and houses, and gives each point's range over the day", () => {
+    const c = computeChart(swe, unknown(), DEFAULT_ASPECTS), noon = computeChart(swe, input({ time: "12:00" }), DEFAULT_ASPECTS);
+    expect(c.cusps).toEqual([]); expect(c.points.some((p) => ["asc", "ds", "mc", "ic"].includes(p.id))).toBe(false); expect(houseOf(10, c.cusps)).toBeUndefined();
+    for (const p of c.points) expect(p.lon).toBeCloseTo(noon.points.find((q) => q.id === p.id)!.lon, 9);
+    const moon = c.day!.find((d) => d.id === "moon")!, edge = (date: string, time: string) => computeChart(swe, input({ date, time }), DEFAULT_ASPECTS).points.find((p) => p.id === "moon")!.lon;
+    expect(moon.from).toBeCloseTo(edge("1990-07-15", "00:00"), 6); expect(moon.to).toBeCloseTo(edge("1990-07-16", "00:00"), 6);
+  });
+  it("shows only aspects that hold at every hour, and says closing or opening only when that is sure", () => {
+    let unsure = 0;
+    for (const date of ["1990-07-15", "2001-02-03", "2010-11-20", "1975-05-05"]) {
+      const c = computeChart(swe, unknown({ date }), DEFAULT_ASPECTS), hours = Array.from({ length: 24 }, (_, h) => computeChart(swe, input({ date, time: `${String(h).padStart(2, "0")}:30` }), DEFAULT_ASPECTS));
+      expect(c.aspects.length).toBeGreaterThan(3);
+      for (const a of c.aspects) { const l = hours.map((h) => h.aspects.find((x) => x.a === a.a && x.b === a.b && x.type === a.type)); expect(l.every(Boolean), `${date} ${a.a} ${a.type} ${a.b}`).toBe(true);
+        if (a.a === "node" && a.b === "southnode") continue; if (a.applying === undefined) unsure++; else expect(l.every((x) => x!.applying === a.applying), `${date} ${a.a} ${a.type} ${a.b}`).toBe(true); }
+      for (const a of c.parallels) expect(hours.every((h) => h.parallels.some((x) => x.a === a.a && x.b === a.b && x.type === a.type))).toBe(true);
+    }
+    expect(unsure).toBeGreaterThan(0);
+  });
+  it("two people: no angles, no Moon aspects for the one without a time, and no Davison chart", () => {
+    for (const [one, two] of [[unknown(), input({ date: "2000-01-01" })], [input({ date: "2000-01-01" }), unknown()]]) {
+      const r = pair(swe, one, two, DEFAULT_ASPECTS), side = one.unknownTime ? "a" : "b";
+      expect(r.davison).toBeUndefined(); expect(r.composite.cusps).toEqual([]); expect(r.composite.points.some((p) => p.id === "asc")).toBe(false); expect(r.between.length).toBeGreaterThan(0);
+      expect(r.between.some((x) => x[side] === "moon" || x[side] === "asc")).toBe(false); expect(r.composite.aspects.some((x) => x.a === "moon" || x.b === "moon")).toBe(false);
+    }
+  });
+  it("has no profected house", () => { const i = unknown(); expect(profection(computeChart(swe, i, DEFAULT_ASPECTS), i.zodiac, jd("2020-01-01T00:00Z"), [])).toBeUndefined(); });
+});
+describe("orbs for one planet", () => {
+  const natal = () => computeChart(swe, input(), DEFAULT_ASPECTS), from = jd("2026-01-01T00:00Z");
+  const run = (own?: OwnOrbs[]) => { const i = input(), n = natal(); return findTransits(swe, { from, to: from + 365, birth: n.jd, progressed: ["sun", "moon"], bodies: ["mars", "saturn"], types: MAJOR, orb: 1, targets: n.points.map((p) => ({ id: p.id, lon: p.lon })), cusps: n.cusps, zodiac: i.zodiac, lat: i.lat, lon: i.lon, observer: i.observer, own }).bars; };
+  const key = (b: { id: string }) => b.id;
+  it("change that planet and nothing else", () => {
+    const plain = run(), own = run([{ layer: "transit", body: "saturn", orbs: [{ id: "square", orb: 3 }, { id: "quincunx", orb: 2 }, { id: "semisextile", orb: 2 }] }]);
+    expect(own.filter((b) => b.body !== "saturn").map(key)).toEqual(plain.filter((b) => b.body !== "saturn").map(key));
+    const saturn = own.filter((b) => b.body === "saturn"); expect(saturn.every((b) => ["square", "quincunx", "semisextile"].includes(b.type))).toBe(true); expect(saturn.some((b) => b.type !== "square")).toBe(true);
+    for (const b of saturn) expect(b.closest.orb).toBeLessThanOrEqual(b.type === "square" ? 3 : 2);
+    for (const b of plain.filter((x) => x.body === "saturn" && x.type === "square")) { const wide = saturn.find((x) => x.target === b.target && x.type === "square" && x.enter <= b.enter && x.leave >= b.leave); expect(wide, b.id).toBeTruthy(); }
+  });
+  it("a rule for a whole layer gives way to one for a planet in it", () => {
+    const own = run([{ layer: "progressed", orbs: [{ id: "trine", orb: 1 }] }, { layer: "progressed", body: "moon", orbs: [{ id: "sextile", orb: 1 }] }]).filter((b) => b.layer === "progressed");
+    expect(own.length).toBeGreaterThan(0); expect(own.every((b) => b.type === (b.body === "moon" ? "sextile" : "trine"))).toBe(true);
   });
 });

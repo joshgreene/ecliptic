@@ -1,5 +1,5 @@
 import { STARS, STAR_IDS } from "./stars";
-import type { AspectSet, BodyId, Chart, ChartInput, HouseSystem, Point, Segment } from "./types";
+import type { AspectSet, BodyId, Chart, ChartInput, HouseSystem, Point, PointId, Segment } from "./types";
 import { findAspects, findParallels } from "./aspects";
 import { Sky, type Swe } from "./swe";
 import { indexAt, mod } from "./zodiac";
@@ -39,14 +39,31 @@ export const computeChart = (swe: Swe, input: ChartInput, aspects: AspectSet) =>
 export function chartAt(swe: Swe, jd: number, input: Omit<ChartInput, "date" | "time" | "offset">, aspects: AspectSet): Chart {
   const sky = new Sky(swe, input.zodiac, input.lat, input.lon, input.observer, input.nodes);
   const { points, angles } = pointsAt(sky, jd, houseCode(input.houses), aspects.bodies), later = pointsAt(sky, jd + 1e-4, "O", aspects.bodies).points;
+  if (input.unknownTime) return wholeDay(sky, jd, points, aspects);
   const cusps = cuspsFor(input.houses, angles.asc.lon, angles.cusps, input.zodiac.segments);
   return {
     jd, points, cusps, zero: sky.zero(jd), housesFellBack: input.houses in CODE && !angles.ok,
     aspects: findAspects(points, later, aspects), parallels: findParallels(points, aspects.declinationOrb),
-    ...(aspects.stars ? { stars: STAR_IDS.map((id) => { const e = sky.star(STARS[id], jd), q = sky.star(STARS[id], jd, true); return { id, lon: mod(e[0] - sky.zero(jd)), lat: e[1], decl: q[1] }; }) } : {}),
+    ...(aspects.stars ? { stars: starsAt(sky, jd) } : {}),
   };
 }
-export const houseOf = (lon: number, cusps: number[]) => {
+/** With no birth time there are no angles or houses, and an aspect counts only if it holds from the start of the day to its end. */
+function wholeDay(sky: Sky, jd: number, all: Point[], aspects: AspectSet): Chart {
+  const free = (l: Point[]) => l.filter((p) => !["asc", "ds", "mc", "ic"].includes(p.id)), at = (t: number) => free(pointsAt(sky, t, "O", aspects.bodies).points);
+  const points = free(all), steps = [-0.5, -0.25, 0, 0.25, 0.5], hours = steps.map((d) => at(jd + d)), first = hours[0], last = hours[4];
+  const near = (l: Point[]) => findAspects(l, l, aspects), same = (a: { a: PointId; b: PointId; type: string }) => (b: typeof a) => a.a === b.a && a.b === b.b && a.type === b.type;
+  const held = hours.map(near), flat = hours.map((l) => findParallels(l, aspects.declinationOrb)), way = hours.map((l, i) => findAspects(l, at(jd + steps[i] + 1e-4), aspects));
+  return {
+    jd, points, cusps: [], zero: sky.zero(jd), housesFellBack: false,
+    aspects: near(points).filter((a) => held.every((l) => l.some(same(a)))).map(({ applying, ...a }) => { const ways = new Set(way.map((l) => l.find(same(a))?.applying)), [x] = ways; return { ...a, ...(ways.size === 1 ? { applying: x } : {}) }; }),
+    parallels: findParallels(points, aspects.declinationOrb).filter((a) => flat.every((l) => l.some(same(a)))),
+    day: points.map((p, i) => ({ id: p.id, from: first[i].lon, to: last[i].lon })), ...(aspects.stars ? { stars: starsAt(sky, jd) } : {}),
+  };
+}
+const starsAt = (sky: Sky, jd: number) => STAR_IDS.map((id) => { const e = sky.star(STARS[id], jd), q = sky.star(STARS[id], jd, true); return { id, lon: mod(e[0] - sky.zero(jd)), lat: e[1], decl: q[1] }; });
+/** Nothing when the birth time is unknown, since there are no houses to be in. */
+export const houseOf = (lon: number, cusps: number[]): number | undefined => {
+  if (!cusps.length) return undefined;
   let best = 0, d = 361;
   cusps.forEach((c, i) => { const k = mod(lon - c); if (k < d) { d = k; best = i; } });
   return best + 1;

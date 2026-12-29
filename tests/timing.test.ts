@@ -168,3 +168,13 @@ describe("orbs for one planet", () => {
     expect(own.length).toBeGreaterThan(0); expect(own.every((b) => b.type === (b.body === "moon" ? "sextile" : "trine"))).toBe(true);
   });
 });
+
+describe("progressions against another program", () => {
+  // Worked out with immanuel 1.9.0 (Python), progressed Midheaven by solar arc, for an invented birth.
+  it("agree to a tenth of an arcminute", () => {
+    const i = input({ date: "2000-01-01", time: "12:00", offset: -18000, lat: 40.7128, lon: -74.006, zodiac: TROPICAL }), c = computeChart(swe, i, DEFAULT_ASPECTS), at = 2461403.5;
+    const want = { sun: 308.0662, moon: 222.1979, mercury: 316.7826, venus: 274.7525, mars: 349.0046, jupiter: 27.5277, saturn: 40.5427, asc: 61.4582, mc: 308.2028 } as const;
+    const got = new Progression(new Sky(swe, TROPICAL, i.lat, i.lon, "geocentric", "true"), c.jd).points(Object.keys(want) as (keyof typeof want)[], "progressed", at);
+    for (const p of got) expect(Math.abs(norm180(p.lon - want[p.id as keyof typeof want])) * 60, p.id).toBeLessThan(0.1);
+  });
+});
